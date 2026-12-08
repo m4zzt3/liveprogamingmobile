@@ -7,32 +7,51 @@
   <link rel="stylesheet" href="/widgets.css" />
 </head>
 <body class="theme-neon-glass">
-  <div class="widget-stage">
-    <div class="widget-card stats-bar">
-      <div class="stats-item">
-        <span class="live-pulse"></span>
-        <span id="stViewers">0</span>
-      </div>
-      <div class="stats-sep"></div>
-      <div class="stats-item">
-        <span>❤️</span>
-        <span id="stLikes">0</span>
-      </div>
-      <div class="stats-sep"></div>
-      <div class="stats-item">
-        <span>⭐</span>
-        <span id="stFollowers">0 / 50</span>
+  <div class="widget-viewport">
+    <div id="widgetStage" class="widget-stage">
+      <div class="widget-card stats-bar">
+        <div class="stats-item">
+          <span class="live-pulse"></span>
+          <span id="stViewers">0</span>
+        </div>
+        <div class="stats-sep"></div>
+        <div class="stats-item">
+          <span>❤️</span>
+          <span id="stLikes">0</span>
+        </div>
+        <div class="stats-sep"></div>
+        <div class="stats-item">
+          <span>⭐</span>
+          <span id="stFollowers">0 / 50</span>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
     (() => {
+      const BASE_W = 420;
+      const BASE_H = 150;
+      const isEmbed = new URLSearchParams(location.search).get("embed") === "1";
+
       const stViewers = document.getElementById("stViewers");
       const stLikes = document.getElementById("stLikes");
       const stFollowers = document.getElementById("stFollowers");
 
       let state = { viewers: 0, likes: 0, followers: 0, followGoal: 50, theme: "neon-glass", scale: 100 };
+
+      function applyViewportScale() {
+        const vw = window.innerWidth || BASE_W;
+        const vh = window.innerHeight || BASE_H;
+        const fit = Math.min(vw / BASE_W, vh / BASE_H);
+        const mul = isEmbed ? 1 : (Number(state.scale || 100) / 100);
+        document.documentElement.style.setProperty("--fit-scale", String(Math.max(0.1, fit * mul)));
+      }
+
+      window.addEventListener("resize", applyViewportScale);
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(applyViewportScale).observe(document.documentElement);
+      }
 
       function fmtCompact(n) {
         const num = Number(n || 0);
@@ -44,7 +63,7 @@
       function render() {
         document.body.className = `theme-${state.theme || "neon-glass"}`;
         document.documentElement.style.setProperty("--accent", "#00f2ea");
-        document.documentElement.style.setProperty("--scale", String((state.scale || 100) / 100));
+        applyViewportScale();
 
         stViewers.textContent = fmtCompact(state.viewers);
         stLikes.textContent = fmtCompact(state.likes);

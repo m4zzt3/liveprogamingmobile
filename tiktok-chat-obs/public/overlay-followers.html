@@ -7,32 +7,38 @@
   <link rel="stylesheet" href="/widgets.css" />
 </head>
 <body class="theme-neon-glass">
-  <div class="widget-stage">
-    <div id="followCard" class="widget-card">
-      <div class="w-top-row">
-        <div class="w-left">
-          <div id="followIcon" class="w-icon">⭐</div>
-          <div>
-            <div id="followTitle" class="w-title">TARGET FOLLOWER</div>
-            <div class="w-numbers">
-              <span id="followValue" class="w-main-val">0</span>
-              <span id="followGoalText" class="w-sub-val">/ 50</span>
+  <div class="widget-viewport">
+    <div id="widgetStage" class="widget-stage">
+      <div id="followCard" class="widget-card">
+        <div class="w-top-row">
+          <div class="w-left">
+            <div id="followIcon" class="w-icon">⭐</div>
+            <div>
+              <div id="followTitle" class="w-title">TARGET FOLLOWER</div>
+              <div class="w-numbers">
+                <span id="followValue" class="w-main-val">0</span>
+                <span id="followGoalText" class="w-sub-val">/ 50</span>
+              </div>
             </div>
           </div>
+          <div id="followPct" class="w-pct-pill">0%</div>
         </div>
-        <div id="followPct" class="w-pct-pill">0%</div>
+
+        <div class="goal-bar-wrap">
+          <div id="followBarFill" class="goal-bar-fill"></div>
+        </div>
       </div>
 
-      <div class="goal-bar-wrap">
-        <div id="followBarFill" class="goal-bar-fill"></div>
-      </div>
+      <div id="followToast" class="follow-toast hidden"></div>
     </div>
-
-    <div id="followToast" class="follow-toast hidden"></div>
   </div>
 
   <script>
     (() => {
+      const BASE_W = 420;
+      const BASE_H = 150;
+      const isEmbed = new URLSearchParams(location.search).get("embed") === "1";
+
       const card = document.getElementById("followCard");
       const icon = document.getElementById("followIcon");
       const titleEl = document.getElementById("followTitle");
@@ -53,10 +59,23 @@
         followShowToast: true
       };
 
+      function applyViewportScale() {
+        const vw = window.innerWidth || BASE_W;
+        const vh = window.innerHeight || BASE_H;
+        const fit = Math.min(vw / BASE_W, vh / BASE_H);
+        const mul = isEmbed ? 1 : (Number(wCfg.followScale || 100) / 100);
+        document.documentElement.style.setProperty("--fit-scale", String(Math.max(0.1, fit * mul)));
+      }
+
+      window.addEventListener("resize", applyViewportScale);
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(applyViewportScale).observe(document.documentElement);
+      }
+
       function render(newFollowerName = "") {
         document.body.className = `theme-${wCfg.followTheme || "neon-glass"}`;
         document.documentElement.style.setProperty("--accent", wCfg.followColor || "#00f2ea");
-        document.documentElement.style.setProperty("--scale", String((wCfg.followScale || 100) / 100));
+        applyViewportScale();
 
         titleEl.textContent = wCfg.followTitle || "TARGET FOLLOWER";
         const cur = Number(wCfg.followCurrent || 0);

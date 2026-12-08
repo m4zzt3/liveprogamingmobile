@@ -7,30 +7,36 @@
   <link rel="stylesheet" href="/widgets.css" />
 </head>
 <body class="theme-neon-glass">
-  <div class="widget-stage">
-    <div id="likeCard" class="widget-card">
-      <div class="w-top-row">
-        <div class="w-left">
-          <div id="likeIcon" class="w-icon">❤️</div>
-          <div>
-            <div id="likeTitle" class="w-title">TOTAL LIKE</div>
-            <div class="w-numbers">
-              <span id="likeValue" class="w-main-val">0</span>
-              <span id="likeGoalText" class="w-sub-val">/ 10.000</span>
+  <div class="widget-viewport">
+    <div id="widgetStage" class="widget-stage">
+      <div id="likeCard" class="widget-card">
+        <div class="w-top-row">
+          <div class="w-left">
+            <div id="likeIcon" class="w-icon">❤️</div>
+            <div>
+              <div id="likeTitle" class="w-title">TOTAL LIKE</div>
+              <div class="w-numbers">
+                <span id="likeValue" class="w-main-val">0</span>
+                <span id="likeGoalText" class="w-sub-val">/ 10.000</span>
+              </div>
             </div>
           </div>
+          <div id="likePct" class="w-pct-pill">0%</div>
         </div>
-        <div id="likePct" class="w-pct-pill">0%</div>
-      </div>
 
-      <div id="likeBarWrap" class="goal-bar-wrap">
-        <div id="likeBarFill" class="goal-bar-fill"></div>
+        <div id="likeBarWrap" class="goal-bar-wrap">
+          <div id="likeBarFill" class="goal-bar-fill"></div>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
     (() => {
+      const BASE_W = 420;
+      const BASE_H = 150;
+      const isEmbed = new URLSearchParams(location.search).get("embed") === "1";
+
       const card = document.getElementById("likeCard");
       const icon = document.getElementById("likeIcon");
       const titleEl = document.getElementById("likeTitle");
@@ -50,10 +56,23 @@
         likeShowBar: true
       };
 
+      function applyViewportScale() {
+        const vw = window.innerWidth || BASE_W;
+        const vh = window.innerHeight || BASE_H;
+        const fit = Math.min(vw / BASE_W, vh / BASE_H);
+        const mul = isEmbed ? 1 : (Number(wCfg.likeScale || 100) / 100);
+        document.documentElement.style.setProperty("--fit-scale", String(Math.max(0.1, fit * mul)));
+      }
+
+      window.addEventListener("resize", applyViewportScale);
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(applyViewportScale).observe(document.documentElement);
+      }
+
       function render(delta = 0) {
         document.body.className = `theme-${wCfg.likeTheme || "neon-glass"}`;
         document.documentElement.style.setProperty("--accent", wCfg.likeColor || "#ff2a5f");
-        document.documentElement.style.setProperty("--scale", String((wCfg.likeScale || 100) / 100));
+        applyViewportScale();
 
         titleEl.textContent = wCfg.likeTitle || "TOTAL LIKE";
         const cur = Number(wCfg.likeCurrent || 0);

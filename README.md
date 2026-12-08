@@ -25,6 +25,12 @@ npm install
 ```
 
 ### 2. Jalankan Studio
+**macOS (Tinggal Klik 2x):**
+- Cukup **klik 2x** file **`Start-LivePro-Mac.command`** di Finder!
+  - Otomatis menjalankan `npm install` saat pertama kali dibuka, menyalakan server di `http://localhost:3131`, dan langsung membuka Google Chrome / browser default.
+  - *(Jika download sebagai ZIP dari GitHub dan muncul pesan izin, cukup jalankan sekali di Terminal: `chmod +x Start-LivePro-Mac.command`, atau klik kanan → **Open**.)*
+  - *(Untuk fitur Kontrol HP / `scrcpy`, install sekali via Homebrew: `brew install scrcpy android-platform-tools`.)*
+
 **Linux:**
 ```bash
 cd ..

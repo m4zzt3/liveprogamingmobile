@@ -71,6 +71,11 @@
   const transformBar = document.getElementById("transformBar");
   const transformName = document.getElementById("transformName");
   const tfLockBtn = document.getElementById("tfLockBtn");
+  const tfScaleRange = document.getElementById("tfScaleRange");
+  const tfScaleVal = document.getElementById("tfScaleVal");
+  const tfVideoTools = document.getElementById("tfVideoTools");
+  const tfVideoFitSelect = document.getElementById("tfVideoFitSelect");
+  const previewAddSourceBtn = document.getElementById("previewAddSourceBtn");
 
   // Customizer controls
   const stageAspectSelect = document.getElementById("stageAspectSelect");
@@ -98,8 +103,7 @@
     showGift: document.getElementById("showGiftToggle"),
     showFollow: document.getElementById("showFollowToggle"),
     showJoin: document.getElementById("showJoinToggle"),
-    showLike: document.getElementById("showLikeToggle"),
-    showViewerBadge: document.getElementById("showViewerBadgeToggle")
+    showLike: document.getElementById("showLikeToggle")
   };
 
   let ws = null;
@@ -243,10 +247,14 @@
     applyBoxStyles(previewCamLayer, cfg.camBox, DEFAULT_CAM_BOX);
     applyBoxStyles(previewChatLayer, cfg.chatBox, DEFAULT_CHAT_BOX);
 
-    previewScrcpyVideo.classList.toggle("fit-cover", cfg.videoFit === "cover");
-    previewScrcpyVideo.classList.toggle("fit-contain", cfg.videoFit !== "cover");
-    previewSnapshotImg.classList.toggle("fit-cover", cfg.videoFit === "cover");
-    previewSnapshotImg.classList.toggle("fit-contain", cfg.videoFit !== "cover");
+    const vFit = cfg.videoFit || "contain";
+    previewScrcpyVideo.classList.toggle("fit-cover", vFit === "cover");
+    previewScrcpyVideo.classList.toggle("fit-fill", vFit === "fill");
+    previewScrcpyVideo.classList.toggle("fit-contain", vFit !== "cover" && vFit !== "fill");
+    previewSnapshotImg.classList.toggle("fit-cover", vFit === "cover");
+    previewSnapshotImg.classList.toggle("fit-fill", vFit === "fill");
+    previewSnapshotImg.classList.toggle("fit-contain", vFit !== "cover" && vFit !== "fill");
+    if (tfVideoFitSelect) tfVideoFitSelect.value = vFit;
 
     if (typeof updateObsSelectionUI === "function") {
       updateObsSelectionUI();
@@ -260,7 +268,6 @@
       camBox: { ...DEFAULT_CAM_BOX, ...(cfg.camBox || {}) },
       chatBox: { ...DEFAULT_CHAT_BOX, ...(cfg.chatBox || {}) },
       elements: Array.isArray(cfg.elements) ? cfg.elements : [],
-      stream: { ...(cfg.stream || {}) },
       widgets: { ...(cfg.widgets || {}) }
     };
     if (cfg.username && !usernameInput.value) {
@@ -272,7 +279,6 @@
     syncPreviewCanvas(currentConfig);
     renderCustomElements(currentConfig.elements);
     renderElementList();
-    applyStreamConfigToForm(currentConfig.stream);
     if (typeof applyWidgetsConfigToForm === "function") {
       applyWidgetsConfigToForm(currentConfig.widgets);
     }
@@ -300,7 +306,7 @@
     });
 
     for (const [key, el] of Object.entries(toggles)) {
-      el.checked = Boolean(cfg[key]);
+      if (el) el.checked = Boolean(cfg[key]);
     }
   }
 
@@ -449,7 +455,6 @@
 
   // Tabs (Sidebar Navigation)
   function switchTab(target) {
-    const keepPreviewVisible = document.body.classList.contains("is-live-streaming");
     document.querySelectorAll(".tab-btn").forEach((b) => {
       const isMatch = b.dataset.tab === target;
       b.classList.toggle("active", isMatch);
@@ -458,9 +463,8 @@
       }
     });
     document.getElementById("scrcpyTab")?.classList.toggle("active", target === "scrcpy");
-    document.getElementById("previewTab")?.classList.toggle("active", target === "preview" || keepPreviewVisible);
+    document.getElementById("previewTab")?.classList.toggle("active", target === "preview");
     document.getElementById("overlaysTab")?.classList.toggle("active", target === "overlays");
-    document.getElementById("streamTab")?.classList.toggle("active", target === "stream");
     document.getElementById("feedTab")?.classList.toggle("active", target === "feed");
   }
 
@@ -468,9 +472,9 @@
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
 
-  const bannerGoLiveBtn = document.getElementById("bannerGoLiveBtn");
-  if (bannerGoLiveBtn) {
-    bannerGoLiveBtn.addEventListener("click", () => switchTab("stream"));
+  const bannerOverlaysBtn = document.getElementById("bannerOverlaysBtn");
+  if (bannerOverlaysBtn) {
+    bannerOverlaysBtn.addEventListener("click", () => switchTab("overlays"));
   }
 
   // Quick Tests & Clear
@@ -487,6 +491,14 @@
     return { x: 2, y: 35, width: 34, height: 62 };
   }
 
+  function getTargetCanvasAspect(aspect) {
+    if (aspect === "9:16") return 9 / 16;
+    if (aspect === "16:9") return 16 / 9;
+    const rect = previewCanvas?.getBoundingClientRect();
+    if (rect && rect.width > 20 && rect.height > 20) return rect.width / rect.height;
+    return 16 / 9;
+  }
+
   function setStageAspect(aspect) {
     const patch = { stageAspect: aspect };
     // Jika berpindah antara portrait dan landscape dan posisi masih default, sesuaikan otomatis agar proporsional
@@ -496,8 +508,30 @@
     } else if (aspect !== "9:16" && cur.width >= 80) {
       patch.chatBox = getDefaultChatBoxForAspect(aspect);
     }
+
+    // Re-sync tinggi overlay 1-ukuran (lockAspect) agar tetap proporsional saat ganti rasio canvas
+    if (Array.isArray(currentConfig.elements) && currentConfig.elements.length > 0) {
+      const targetAspect = getTargetCanvasAspect(aspect);
+      let changed = false;
+      const nextEls = currentConfig.elements.map((el) => {
+        if (el.type === "overlay" && el.lockAspect !== false) {
+          changed = true;
+          const bw = Number(el.baseWidth) || 420;
+          const bh = Number(el.baseHeight) || 150;
+          const nextW = aspect === "9:16" ? Math.min(96, Math.max(el.width, 45)) : Math.min(75, el.width);
+          const nextH = Number(Math.max(3, Math.min(100, (nextW * targetAspect) / (bw / bh))).toFixed(1));
+          const nextX = Number(Math.max(0, Math.min(100 - nextW, el.x)).toFixed(1));
+          const nextY = Number(Math.max(0, Math.min(100 - nextH, el.y)).toFixed(1));
+          return { ...el, x: nextX, y: nextY, width: Number(nextW.toFixed(1)), height: nextH };
+        }
+        return el;
+      });
+      if (changed) patch.elements = nextEls;
+    }
+
     pushConfigPatch(patch);
     syncPreviewCanvas(currentConfig);
+    if (patch.elements) renderCustomElements(currentConfig.elements);
   }
 
   // Live scrcpy Window Capture langsung di Canvas Preview (ala CapCut)
@@ -558,6 +592,7 @@
       previewPickScrcpyBtn.classList.remove("btn-teal");
       previewPickScrcpyBtn.classList.add("active");
       previewPickScrcpyBtn.textContent = "Stop scrcpy";
+      selectObsSource("video");
 
       const track = stream.getVideoTracks()[0];
       if (track) {
@@ -635,7 +670,6 @@
 
   // Mode Bersih (sembunyikan semua kotak seleksi agar preview 100% murni)
   let previewCleanMode = false;
-  let previewEditing = false; // dipertahankan untuk kompatibilitas Go Live
   previewEditPosBtn.addEventListener("click", () => {
     previewCleanMode = !previewCleanMode;
     previewCanvas.classList.toggle("clean-mode", previewCleanMode);
@@ -693,12 +727,40 @@
   });
 
   for (const [key, el] of Object.entries(toggles)) {
-    el.addEventListener("change", () => pushConfigPatch({ [key]: el.checked }));
+    el?.addEventListener("change", () => pushConfigPatch({ [key]: el.checked }));
   }
 
   // ==================== UNIFIED OBS-STYLE CANVAS ENGINE (8-HANDLE, SNAP, LAYERS) ====================
+  const OVERLAY_BASE_W = 420;
+  const OVERLAY_BASE_H = 150;
+  const BUILTIN_WIDGET_OVERLAYS = {
+    likes: {
+      widgetKey: "likes",
+      label: "Total Like",
+      url: "/overlay/likes",
+      baseWidth: OVERLAY_BASE_W,
+      baseHeight: OVERLAY_BASE_H
+    },
+    followers: {
+      widgetKey: "followers",
+      label: "Target Follower",
+      url: "/overlay/followers",
+      baseWidth: OVERLAY_BASE_W,
+      baseHeight: OVERLAY_BASE_H
+    },
+    stats: {
+      widgetKey: "stats",
+      label: "Stats Bar",
+      url: "/overlay/stats",
+      baseWidth: OVERLAY_BASE_W,
+      baseHeight: OVERLAY_BASE_H
+    }
+  };
+
   const customElementsLayer = document.getElementById("customElementsLayer");
   const elementList = document.getElementById("elementList");
+  const toggleSourceMenuBtn = document.getElementById("toggleSourceMenuBtn");
+  const sourcePickerMenu = document.getElementById("sourcePickerMenu");
   const addTextElBtn = document.getElementById("addTextElBtn");
   const addOverlayElBtn = document.getElementById("addOverlayElBtn");
   const addImageElBtn = document.getElementById("addImageElBtn");
@@ -715,6 +777,11 @@
   const closeEditorBtn = document.getElementById("closeEditorBtn");
   const edTextGroup = document.getElementById("edTextGroup");
   const edUrlGroup = document.getElementById("edUrlGroup");
+  const edOverlayScaleGroup = document.getElementById("edOverlayScaleGroup");
+  const edScaleRange = document.getElementById("edScaleRange");
+  const edScaleVal = document.getElementById("edScaleVal");
+  const edLockAspect = document.getElementById("edLockAspect");
+  const edCustomizeWidgetBtn = document.getElementById("edCustomizeWidgetBtn");
   const edStyleGroup = document.getElementById("edStyleGroup");
   const edOpacityGroup = document.getElementById("edOpacityGroup");
   const edContentInput = document.getElementById("edContentInput");
@@ -729,6 +796,159 @@
   let editingElementId = null;
   let selectedSourceId = null;
   let obsDrag = null; // { id, mode: "move"|"resize", dir, startX, startY, orig }
+  const externalScaleObservers = new Map();
+
+  function isBuiltinWidgetUrl(url) {
+    if (!url) return false;
+    const clean = String(url).split("?")[0].trim();
+    return clean === "/overlay/likes" || clean === "/overlay/followers" || clean === "/overlay/stats";
+  }
+
+  function withEmbedQuery(url) {
+    if (!isBuiltinWidgetUrl(url)) return url;
+    return url.includes("?") ? `${url}&embed=1` : `${url}?embed=1`;
+  }
+
+  function getLiveCanvasAspect() {
+    const rect = previewCanvas?.getBoundingClientRect();
+    if (rect && rect.width > 20 && rect.height > 20) return rect.width / rect.height;
+    return getTargetCanvasAspect(currentConfig.stageAspect || "fill");
+  }
+
+  function computeHeightForOverlayWidth(widthPct, baseW = OVERLAY_BASE_W, baseH = OVERLAY_BASE_H) {
+    const canvasAspect = getLiveCanvasAspect();
+    const overlayAspect = (Number(baseW) || OVERLAY_BASE_W) / (Number(baseH) || OVERLAY_BASE_H);
+    return Number(Math.max(3, Math.min(150, (widthPct * canvasAspect) / overlayAspect)).toFixed(1));
+  }
+
+  function computeWidthForOverlayHeight(heightPct, baseW = OVERLAY_BASE_W, baseH = OVERLAY_BASE_H) {
+    const canvasAspect = getLiveCanvasAspect();
+    const overlayAspect = (Number(baseW) || OVERLAY_BASE_W) / (Number(baseH) || OVERLAY_BASE_H);
+    return Number(Math.max(6, Math.min(150, (heightPct * overlayAspect) / canvasAspect)).toFixed(1));
+  }
+
+  function setSourceMenuOpen(open) {
+    if (!sourcePickerMenu || !toggleSourceMenuBtn) return;
+    sourcePickerMenu.classList.toggle("hidden", !open);
+    toggleSourceMenuBtn.classList.toggle("open", Boolean(open));
+  }
+
+  function findWidgetElementOnCanvas(widgetKey) {
+    const def = BUILTIN_WIDGET_OVERLAYS[widgetKey];
+    if (!def) return null;
+    return (currentConfig.elements || []).find(
+      (el) => el.type === "overlay" && (el.widgetKey === widgetKey || String(el.url || "").split("?")[0] === def.url)
+    );
+  }
+
+  function syncWidgetCanvasBadges() {
+    for (const key of Object.keys(BUILTIN_WIDGET_OVERLAYS)) {
+      const exists = Boolean(findWidgetElementOnCanvas(key));
+      document.querySelectorAll(`[data-widget-badge="${key}"]`).forEach((b) => {
+        b.classList.toggle("hidden", !exists);
+      });
+      document.querySelectorAll(`.add-widget-canvas-btn[data-add-widget="${key}"]`).forEach((btn) => {
+        btn.textContent = exists ? "✓ Di Canvas (Pilih)" : "+ Tambah ke Canvas";
+      });
+    }
+  }
+
+  function addBuiltinWidgetToCanvas(widgetKey, focusPreviewTab = true) {
+    const def = BUILTIN_WIDGET_OVERLAYS[widgetKey];
+    if (!def) return;
+
+    const existing = findWidgetElementOnCanvas(widgetKey);
+    if (existing) {
+      if (existing.visible === false) {
+        updateSourceBox(existing.id, { visible: true }, true);
+      }
+      if (focusPreviewTab) switchTab("preview");
+      switchInspectorTab("sources");
+      setSourceMenuOpen(false);
+      selectObsSource(existing.id);
+      return;
+    }
+
+    if (focusPreviewTab) switchTab("preview");
+    switchInspectorTab("sources");
+    setSourceMenuOpen(false);
+
+    const aspect = currentConfig.stageAspect || "fill";
+    const width = aspect === "9:16" ? 72 : 36;
+    const height = computeHeightForOverlayWidth(width, def.baseWidth, def.baseHeight);
+    const existingOverlaysCount = (currentConfig.elements || []).filter((x) => x.type === "overlay").length;
+    const x = aspect === "9:16"
+      ? Number(((100 - width) / 2).toFixed(1))
+      : Number(Math.max(2, 100 - width - 3).toFixed(1));
+    const y = Number(Math.min(82, 5 + (existingOverlaysCount % 4) * (height + 3)).toFixed(1));
+    const maxZ = Math.max(15, ...getAllSourcesSorted().map((s) => s.box.zIndex ?? 1));
+    const id = `el_${widgetKey}_${Date.now()}`;
+
+    const nextEl = {
+      id,
+      type: "overlay",
+      widgetKey,
+      label: def.label,
+      url: def.url,
+      x,
+      y,
+      width,
+      height,
+      baseWidth: def.baseWidth,
+      baseHeight: def.baseHeight,
+      lockAspect: true,
+      zIndex: Math.min(95, maxZ + 2),
+      visible: true,
+      locked: false
+    };
+
+    const next = [...(currentConfig.elements || []), nextEl];
+    currentConfig.elements = next;
+    renderCustomElements(next);
+    pushConfigPatch({ elements: next });
+    renderElementList();
+    selectObsSource(id);
+  }
+
+  function scaleSelectedSourceToWidth(id, nextW, commit = false) {
+    const entry = getSourceEntry(id);
+    if (!entry || entry.box.locked) return;
+    const o = entry.box;
+    const maxW = id === "video" ? 350 : 150;
+    const clampedW = Number(Math.max(8, Math.min(maxW, nextW)).toFixed(1));
+    let nextH = o.height;
+
+    if (entry.kind === "overlay" && o.lockAspect !== false) {
+      nextH = computeHeightForOverlayWidth(clampedW, o.baseWidth || OVERLAY_BASE_W, o.baseHeight || OVERLAY_BASE_H);
+    } else if (o.width > 0) {
+      const ratio = clampedW / o.width;
+      nextH = Number(Math.max(4, Math.min(maxW, o.height * ratio)).toFixed(1));
+    }
+
+    const cx = o.x + o.width / 2;
+    const cy = o.y + o.height / 2;
+    const minPos = id === "video" ? -200 : -40;
+    const nextX = Number(Math.max(minPos, Math.min(98 - clampedW * 0.2, cx - clampedW / 2)).toFixed(1));
+    const nextY = Number(Math.max(minPos, Math.min(98 - nextH * 0.2, cy - nextH / 2)).toFixed(1));
+
+    updateSourceBox(id, { x: nextX, y: nextY, width: clampedW, height: nextH }, commit);
+  }
+
+  function fitVideoBoxToNativeAspect() {
+    const vw = previewScrcpyVideo.videoWidth || previewSnapshotImg.naturalWidth || 0;
+    const vh = previewScrcpyVideo.videoHeight || previewSnapshotImg.naturalHeight || 0;
+    const canvasAspect = getLiveCanvasAspect();
+    const mediaAspect = vw > 0 && vh > 0 ? vw / vh : (16 / 9);
+    let nextW = 100;
+    let nextH = Number(((nextW * canvasAspect) / mediaAspect).toFixed(1));
+    if (nextH > 100) {
+      nextH = 100;
+      nextW = Number(((nextH * mediaAspect) / canvasAspect).toFixed(1));
+    }
+    const nextX = Number(((100 - nextW) / 2).toFixed(1));
+    const nextY = Number(((100 - nextH) / 2).toFixed(1));
+    updateSourceBox("video", { x: nextX, y: nextY, width: nextW, height: nextH }, true);
+  }
 
   function hexToRgba(hex, alphaPct) {
     const clean = (hex || "#0f172a").replace("#", "");
@@ -753,7 +973,7 @@
     return {
       id: el.id,
       kind: el.type,
-      tag: el.type === "overlay" ? "URL" : el.type === "image" ? "IMG" : "TEKS",
+      tag: el.type === "overlay" ? (el.widgetKey ? "OVL" : "URL") : el.type === "image" ? "IMG" : "TEKS",
       label: el.type === "text" ? (el.content || el.label || "Teks") : (el.label || el.url || "Elemen"),
       box: el,
       isCustom: true
@@ -807,11 +1027,32 @@
     obsSelectionBox.style.width = `${b.width}%`;
     obsSelectionBox.style.height = `${b.height}%`;
     obsSelectionBox.classList.toggle("is-locked", Boolean(b.locked));
+    obsSelectionBox.classList.toggle("at-left", b.x <= 1.5);
+    obsSelectionBox.classList.toggle("at-top", b.y <= 3.5);
+    obsSelectionBox.classList.toggle("at-right", b.x + b.width >= 98.5);
+    obsSelectionBox.classList.toggle("at-bottom", b.y + b.height >= 98.5);
     obsSelectionBox.classList.remove("hidden");
 
     obsSelLabel.textContent = `${entry.label} • ${Math.round(b.width)}%×${Math.round(b.height)}%${b.locked ? " 🔒" : ""}`;
     transformName.textContent = `${entry.label} (Layer ${b.zIndex ?? 1})`;
     tfLockBtn.textContent = b.locked ? "🔒 Buka Kunci" : "🔓 Kunci";
+    if (tfVideoTools) {
+      tfVideoTools.classList.toggle("hidden", entry.id !== "video");
+      if (tfVideoFitSelect) tfVideoFitSelect.value = currentConfig.videoFit || "contain";
+    }
+    if (tfScaleRange && tfScaleVal) {
+      const maxSlider = entry.id === "video" ? 300 : 120;
+      tfScaleRange.max = String(maxSlider);
+      const wRound = Math.round(b.width);
+      tfScaleRange.value = String(Math.max(12, Math.min(maxSlider, wRound)));
+      tfScaleRange.disabled = Boolean(b.locked);
+      tfScaleVal.textContent = `${wRound}%`;
+    }
+    if (editingElementId === entry.id && edScaleRange && edScaleVal) {
+      const wRound = Math.round(b.width);
+      edScaleRange.value = String(Math.max(12, Math.min(100, wRound)));
+      edScaleVal.textContent = `${wRound}%`;
+    }
     transformBar.classList.remove("hidden");
   }
 
@@ -893,23 +1134,53 @@
       else if (Math.abs(y + height / 2 - 50) < SNAP) { y = 50 - height / 2; snapGuideH.style.top = "50%"; snapGuideH.classList.remove("hidden"); }
       else if (Math.abs(y + height - 100) < SNAP) { y = 100 - height; snapGuideH.style.top = "calc(100% - 1.5px)"; snapGuideH.classList.remove("hidden"); }
 
-      x = Math.max(-50, Math.min(98, x));
-      y = Math.max(-50, Math.min(98, y));
+      const minPanX = obsDrag.id === "video" ? Math.min(-50, 12 - width) : -50;
+      const minPanY = obsDrag.id === "video" ? Math.min(-50, 12 - height) : -50;
+      x = Math.max(minPanX, Math.min(98, x));
+      y = Math.max(minPanY, Math.min(98, y));
     } else {
       const dir = obsDrag.dir || "se";
       const minW = 8;
-      const minH = 5;
-      if (dir.includes("e")) width = Math.max(minW, Math.min(150, o.width + dx));
-      if (dir.includes("s")) height = Math.max(minH, Math.min(150, o.height + dy));
-      if (dir.includes("w")) {
-        const nextW = Math.max(minW, Math.min(150, o.width - dx));
-        x = o.x + (o.width - nextW);
-        width = nextW;
-      }
-      if (dir.includes("n")) {
-        const nextH = Math.max(minH, Math.min(150, o.height - dy));
-        y = o.y + (o.height - nextH);
-        height = nextH;
+      const minH = 3;
+      const maxDim = obsDrag.id === "video" ? 350 : 150;
+      const entry = getSourceEntry(obsDrag.id);
+      const isCorner = dir.length === 2;
+      const keepRatio = Boolean(
+        (entry?.kind === "overlay" && o.lockAspect !== false) ||
+        (obsDrag.id === "video" && isCorner && !e.altKey) ||
+        e.shiftKey
+      );
+
+      if (keepRatio) {
+        const baseW = entry?.kind === "overlay" ? (o.baseWidth || OVERLAY_BASE_W) : o.width * (rect.width / rect.height);
+        const baseH = entry?.kind === "overlay" ? (o.baseHeight || OVERLAY_BASE_H) : o.height;
+
+        if (dir === "n" || dir === "s") {
+          const rawH = dir === "s" ? o.height + dy : o.height - dy;
+          height = Math.max(minH, Math.min(maxDim, rawH));
+          width = computeWidthForOverlayHeight(height, baseW, baseH);
+          x = o.x + (o.width - width) / 2;
+          if (dir === "n") y = o.y + (o.height - height);
+        } else {
+          const rawW = dir.includes("w") ? o.width - dx : o.width + dx;
+          width = Math.max(minW, Math.min(maxDim, rawW));
+          height = computeHeightForOverlayWidth(width, baseW, baseH);
+          if (dir.includes("w")) x = o.x + (o.width - width);
+          if (dir.includes("n")) y = o.y + (o.height - height);
+        }
+      } else {
+        if (dir.includes("e")) width = Math.max(minW, Math.min(maxDim, o.width + dx));
+        if (dir.includes("s")) height = Math.max(minH, Math.min(maxDim, o.height + dy));
+        if (dir.includes("w")) {
+          const nextW = Math.max(minW, Math.min(maxDim, o.width - dx));
+          x = o.x + (o.width - nextW);
+          width = nextW;
+        }
+        if (dir.includes("n")) {
+          const nextH = Math.max(minH, Math.min(maxDim, o.height - dy));
+          y = o.y + (o.height - nextH);
+          height = nextH;
+        }
       }
     }
 
@@ -972,20 +1243,94 @@
       if (action === "up") return updateSourceBox(selectedSourceId, { zIndex: Math.min(99, (entry.box.zIndex ?? 1) + 2) }, true);
       if (action === "down") return updateSourceBox(selectedSourceId, { zIndex: Math.max(1, (entry.box.zIndex ?? 1) - 2) }, true);
       if (entry.box.locked) return;
+      const step = selectedSourceId === "video" ? 10 : 6;
+      if (action === "scaleUp") return scaleSelectedSourceToWidth(selectedSourceId, entry.box.width + step, true);
+      if (action === "scaleDown") return scaleSelectedSourceToWidth(selectedSourceId, entry.box.width - step, true);
+      if (action === "scaleReset") {
+        if (selectedSourceId === "video") {
+          return updateSourceBox("video", { x: 0, y: 0, width: 100, height: 100 }, true);
+        }
+        return scaleSelectedSourceToWidth(selectedSourceId, currentConfig.stageAspect === "9:16" ? 72 : 38, true);
+      }
+      if (action === "fitVideoRatio") return fitVideoBoxToNativeAspect();
       if (action === "fit") return updateSourceBox(selectedSourceId, { x: 0, y: 0, width: 100, height: 100 }, true);
       if (action === "centerH") return updateSourceBox(selectedSourceId, { x: Number(((100 - entry.box.width) / 2).toFixed(1)) }, true);
       if (action === "centerV") return updateSourceBox(selectedSourceId, { y: Number(((100 - entry.box.height) / 2).toFixed(1)) }, true);
     });
   });
 
+  tfVideoFitSelect?.addEventListener("change", () => {
+    const val = tfVideoFitSelect.value;
+    if (videoFitSelect) videoFitSelect.value = val;
+    pushConfigPatch({ videoFit: val });
+    syncPreviewCanvas(currentConfig);
+  });
+
+  tfScaleRange?.addEventListener("input", () => {
+    if (!selectedSourceId) return;
+    scaleSelectedSourceToWidth(selectedSourceId, Number(tfScaleRange.value), false);
+  });
+  tfScaleRange?.addEventListener("change", () => {
+    if (!selectedSourceId) return;
+    scaleSelectedSourceToWidth(selectedSourceId, Number(tfScaleRange.value), true);
+  });
+
+  function updateExternalOverlayScale(wrap, stage, baseW, baseH) {
+    if (!wrap || !stage) return;
+    const cw = wrap.clientWidth || baseW;
+    const ch = wrap.clientHeight || baseH;
+    const scale = Math.max(0.08, Math.min(cw / baseW, ch / baseH));
+    stage.style.width = `${baseW}px`;
+    stage.style.height = `${baseH}px`;
+    stage.style.transform = `scale(${scale})`;
+  }
+
   function renderCustomElements(elements = []) {
     if (!customElementsLayer) return;
-    customElementsLayer.innerHTML = "";
-    for (const el of elements) {
-      if (el.visible === false) continue;
-      const wrap = document.createElement("div");
-      wrap.className = `canvas-el obs-source ${el.locked ? "is-locked" : ""}`;
-      wrap.dataset.sourceId = el.id;
+    const visibleEls = elements.filter((el) => el && el.visible !== false);
+    const keepIds = new Set(visibleEls.map((el) => el.id));
+
+    // Hapus elemen DOM yang sudah tidak ada atau disembunyikan
+    Array.from(customElementsLayer.children).forEach((node) => {
+      const sid = node.dataset?.sourceId;
+      if (!keepIds.has(sid)) {
+        const obs = externalScaleObservers.get(sid);
+        if (obs) {
+          obs.disconnect();
+          externalScaleObservers.delete(sid);
+        }
+        node.remove();
+      }
+    });
+
+    for (const el of visibleEls) {
+      let wrap = customElementsLayer.querySelector(`.canvas-el[data-source-id="${CSS.escape(el.id)}"]`);
+      const isNew = !wrap || wrap.dataset.elType !== el.type;
+
+      if (wrap && wrap.dataset.elType !== el.type) {
+        const obs = externalScaleObservers.get(el.id);
+        if (obs) {
+          obs.disconnect();
+          externalScaleObservers.delete(el.id);
+        }
+        wrap.remove();
+        wrap = null;
+      }
+
+      if (!wrap) {
+        wrap = document.createElement("div");
+        wrap.className = "canvas-el obs-source";
+        wrap.dataset.sourceId = el.id;
+        wrap.dataset.elType = el.type;
+        wrap.addEventListener("mousedown", (e) => startObsDrag(el.id, "move", null, e));
+        wrap.addEventListener("dblclick", (e) => {
+          e.stopPropagation();
+          openElementEditor(el.id);
+        });
+        customElementsLayer.appendChild(wrap);
+      }
+
+      wrap.classList.toggle("is-locked", Boolean(el.locked));
       wrap.style.left = `${el.x}%`;
       wrap.style.top = `${el.y}%`;
       wrap.style.width = `${el.width}%`;
@@ -993,38 +1338,93 @@
       wrap.style.zIndex = String(el.zIndex ?? 15);
 
       if (el.type === "text") {
-        const box = document.createElement("div");
-        box.className = "canvas-el-text";
+        let box = wrap.querySelector(".canvas-el-text");
+        if (!box) {
+          wrap.innerHTML = "";
+          box = document.createElement("div");
+          box.className = "canvas-el-text";
+          wrap.appendChild(box);
+        }
         box.textContent = el.content || "Teks Custom";
         box.style.fontSize = `${el.fontSize || 16}px`;
         box.style.color = el.color || "#ffffff";
         box.style.fontWeight = el.bold === false ? "500" : "800";
         box.style.background = hexToRgba(el.bgColor, el.bgOpacity);
         box.style.textAlign = el.align || "center";
-        wrap.appendChild(box);
       } else if (el.type === "overlay" && el.url) {
-        const ifr = document.createElement("iframe");
-        ifr.className = "canvas-el-iframe";
-        ifr.src = el.url;
-        ifr.allow = "autoplay";
-        ifr.title = el.label || "Overlay";
-        wrap.appendChild(ifr);
+        const targetSrc = withEmbedQuery(el.url);
+        const isBuiltin = isBuiltinWidgetUrl(el.url);
+        const baseW = Number(el.baseWidth) || OVERLAY_BASE_W;
+        const baseH = Number(el.baseHeight) || OVERLAY_BASE_H;
+
+        if (isBuiltin) {
+          let ifr = wrap.querySelector(":scope > iframe.canvas-el-iframe");
+          if (!ifr) {
+            wrap.innerHTML = "";
+            ifr = document.createElement("iframe");
+            ifr.className = "canvas-el-iframe";
+            ifr.allow = "autoplay";
+            wrap.appendChild(ifr);
+          }
+          if (ifr.dataset.loadedSrc !== targetSrc) {
+            ifr.src = targetSrc;
+            ifr.dataset.loadedSrc = targetSrc;
+          }
+          ifr.title = el.label || "Overlay";
+        } else {
+          // Overlay eksternal (Saweria, dll) tetap 1 ukuran dasar & otomatis scale mengikuti kotak!
+          let shell = wrap.querySelector(":scope > .canvas-el-scale-shell");
+          let stage = shell?.querySelector(".canvas-el-scale-stage");
+          let ifr = stage?.querySelector("iframe");
+          if (!shell || !stage || !ifr) {
+            wrap.innerHTML = "";
+            shell = document.createElement("div");
+            shell.className = "canvas-el-scale-shell";
+            stage = document.createElement("div");
+            stage.className = "canvas-el-scale-stage";
+            ifr = document.createElement("iframe");
+            ifr.allow = "autoplay";
+            stage.appendChild(ifr);
+            shell.appendChild(stage);
+            wrap.appendChild(shell);
+
+            if (typeof ResizeObserver !== "undefined") {
+              const prevObs = externalScaleObservers.get(el.id);
+              if (prevObs) prevObs.disconnect();
+              const ro = new ResizeObserver(() => {
+                const cur = (currentConfig.elements || []).find((x) => x.id === el.id);
+                updateExternalOverlayScale(wrap, stage, Number(cur?.baseWidth) || OVERLAY_BASE_W, Number(cur?.baseHeight) || OVERLAY_BASE_H);
+              });
+              ro.observe(wrap);
+              externalScaleObservers.set(el.id, ro);
+            }
+          }
+          if (ifr.dataset.loadedSrc !== targetSrc) {
+            ifr.src = targetSrc;
+            ifr.dataset.loadedSrc = targetSrc;
+          }
+          ifr.title = el.label || "Overlay";
+          updateExternalOverlayScale(wrap, stage, baseW, baseH);
+        }
       } else if (el.type === "image" && el.url) {
-        const img = document.createElement("img");
-        img.className = "canvas-el-img";
-        img.src = el.url;
+        let img = wrap.querySelector(".canvas-el-img");
+        if (!img) {
+          wrap.innerHTML = "";
+          img = document.createElement("img");
+          img.className = "canvas-el-img";
+          wrap.appendChild(img);
+        }
+        if (img.dataset.loadedSrc !== el.url) {
+          img.src = el.url;
+          img.dataset.loadedSrc = el.url;
+        }
         img.alt = el.label || "Gambar";
-        wrap.appendChild(img);
+      } else if (isNew) {
+        wrap.innerHTML = "";
       }
-
-      wrap.addEventListener("mousedown", (e) => startObsDrag(el.id, "move", null, e));
-      wrap.addEventListener("dblclick", (e) => {
-        e.stopPropagation();
-        openElementEditor(el.id);
-      });
-
-      customElementsLayer.appendChild(wrap);
     }
+
+    syncWidgetCanvasBadges();
     updateObsSelectionUI();
   }
 
@@ -1048,10 +1448,13 @@
     editingElementId = id;
     editorTitle.textContent = `Edit: ${el.label || el.type}`;
     const isText = el.type === "text";
+    const isOverlay = el.type === "overlay";
     edTextGroup.classList.toggle("hidden", !isText);
     edStyleGroup.classList.toggle("hidden", !isText);
     edOpacityGroup.classList.toggle("hidden", !isText);
     edUrlGroup.classList.toggle("hidden", isText);
+    edOverlayScaleGroup?.classList.toggle("hidden", !isOverlay);
+    edCustomizeWidgetBtn?.classList.toggle("hidden", !el.widgetKey);
 
     edContentInput.value = el.content || "";
     edUrlInput.value = el.url || "";
@@ -1060,6 +1463,12 @@
     edBgColor.value = el.bgColor || "#0f172a";
     edBgOpacity.value = el.bgOpacity ?? 72;
     edBgOpacityVal.textContent = `${edBgOpacity.value}%`;
+    if (edScaleRange && edScaleVal) {
+      const wRound = Math.round(el.width || 45);
+      edScaleRange.value = String(Math.max(12, Math.min(100, wRound)));
+      edScaleVal.textContent = `${wRound}%`;
+    }
+    if (edLockAspect) edLockAspect.checked = el.lockAspect !== false;
     elementEditor.classList.remove("hidden");
   }
 
@@ -1163,9 +1572,74 @@
       row.appendChild(actions);
       elementList.appendChild(row);
     }
+    syncWidgetCanvasBadges();
   }
 
+  // Menu Source / Tambah Elemen
+  toggleSourceMenuBtn?.addEventListener("click", () => {
+    const willOpen = sourcePickerMenu?.classList.contains("hidden");
+    setSourceMenuOpen(willOpen);
+  });
+
+  previewAddSourceBtn?.addEventListener("click", () => {
+    switchInspectorTab("sources");
+    const willOpen = sourcePickerMenu?.classList.contains("hidden");
+    setSourceMenuOpen(willOpen);
+    if (willOpen) {
+      sourcePickerMenu?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  });
+
+  document.querySelectorAll("[data-add-source]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const action = btn.dataset.addSource;
+      if (action === "widget_likes") return addBuiltinWidgetToCanvas("likes", true);
+      if (action === "widget_followers") return addBuiltinWidgetToCanvas("followers", true);
+      if (action === "widget_stats") return addBuiltinWidgetToCanvas("stats", true);
+      if (action === "builtin_chat") {
+        setSourceMenuOpen(false);
+        switchTab("preview");
+        if (currentConfig.chatBox?.visible === false) updateSourceBox("chat", { visible: true }, true);
+        selectObsSource("chat");
+        return;
+      }
+      if (action === "builtin_video") {
+        setSourceMenuOpen(false);
+        switchTab("preview");
+        if (currentConfig.videoBox?.visible === false) updateSourceBox("video", { visible: true }, true);
+        selectObsSource("video");
+        if (!previewStream && previewSnapshotImg.classList.contains("hidden")) {
+          togglePreviewScrcpyCapture(true);
+        }
+        return;
+      }
+      if (action === "builtin_cam") {
+        setSourceMenuOpen(false);
+        switchTab("preview");
+        if (!previewCamStream) {
+          previewCamBtn?.click();
+        } else {
+          if (currentConfig.camBox?.visible === false) updateSourceBox("cam", { visible: true }, true);
+          selectObsSource("cam");
+        }
+      }
+    });
+  });
+
+  document.querySelectorAll(".add-widget-canvas-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      addBuiltinWidgetToCanvas(btn.dataset.addWidget, true);
+    });
+  });
+
+  document.getElementById("focusChatCanvasBtn")?.addEventListener("click", () => {
+    switchTab("preview");
+    if (currentConfig.chatBox?.visible === false) updateSourceBox("chat", { visible: true }, true);
+    selectObsSource("chat");
+  });
+
   addTextElBtn?.addEventListener("click", () => {
+    setSourceMenuOpen(false);
     const id = `el_${Date.now()}`;
     const maxZ = Math.max(15, ...getAllSourcesSorted().map((s) => s.box.zIndex ?? 1));
     const nextEl = {
@@ -1189,12 +1663,15 @@
     };
     const next = [...(currentConfig.elements || []), nextEl];
     currentConfig.elements = next;
+    renderCustomElements(next);
     pushConfigPatch({ elements: next });
+    renderElementList();
     selectObsSource(id);
     openElementEditor(id);
   });
 
   addOverlayElBtn?.addEventListener("click", () => {
+    setSourceMenuOpen(false);
     pendingUrlType = "overlay";
     addUrlLabel.placeholder = "Nama Overlay (mis. Saweria Alert / Goal Bar)";
     addUrlInput.placeholder = "Tempel URL Overlay (https://saweria.co/overlays/...)";
@@ -1206,6 +1683,7 @@
   });
 
   addImageElBtn?.addEventListener("click", () => {
+    setSourceMenuOpen(false);
     pendingUrlType = "image";
     addUrlLabel.placeholder = "Nama Logo / Gambar";
     addUrlInput.placeholder = "Tempel URL PNG/JPG atau klik 'Pilih File'";
@@ -1272,21 +1750,31 @@
     const label = addUrlLabel.value.trim() || (pendingUrlType === "overlay" ? "Link Overlay" : "Logo");
     const maxZ = Math.max(15, ...getAllSourcesSorted().map((s) => s.box.zIndex ?? 1));
     const id = `el_${Date.now()}`;
+    const isOverlay = pendingUrlType === "overlay";
+    const aspect = currentConfig.stageAspect || "fill";
+    const width = isOverlay ? (aspect === "9:16" ? 72 : 38) : 24;
+    const height = isOverlay ? computeHeightForOverlayWidth(width, OVERLAY_BASE_W, OVERLAY_BASE_H) : 15;
     const nextEl = {
       id,
       type: pendingUrlType,
       label,
       url,
-      x: pendingUrlType === "overlay" ? 10 : 70,
+      x: isOverlay ? Number(((100 - width) / 2).toFixed(1)) : 70,
       y: 8,
-      width: pendingUrlType === "overlay" ? 80 : 24,
-      height: pendingUrlType === "overlay" ? 28 : 15,
+      width,
+      height,
+      baseWidth: OVERLAY_BASE_W,
+      baseHeight: OVERLAY_BASE_H,
+      lockAspect: isOverlay,
       zIndex: Math.min(95, maxZ + 2),
       visible: true,
       locked: false
     };
     const next = [...(currentConfig.elements || []), nextEl];
+    currentConfig.elements = next;
+    renderCustomElements(next);
     pushConfigPatch({ elements: next });
+    renderElementList();
     selectObsSource(id);
     addUrlBox.classList.add("hidden");
   });
@@ -1298,6 +1786,29 @@
 
   edContentInput?.addEventListener("input", () => updateEditingElement({ content: edContentInput.value }));
   edUrlInput?.addEventListener("change", () => updateEditingElement({ url: edUrlInput.value.trim() }));
+  edScaleRange?.addEventListener("input", () => {
+    if (!editingElementId) return;
+    edScaleVal.textContent = `${edScaleRange.value}%`;
+    scaleSelectedSourceToWidth(editingElementId, Number(edScaleRange.value), false);
+  });
+  edScaleRange?.addEventListener("change", () => {
+    if (!editingElementId) return;
+    scaleSelectedSourceToWidth(editingElementId, Number(edScaleRange.value), true);
+  });
+  edLockAspect?.addEventListener("change", () => {
+    if (!editingElementId) return;
+    const lock = edLockAspect.checked;
+    const el = (currentConfig.elements || []).find((x) => x.id === editingElementId);
+    if (!el) return;
+    const patch = { lockAspect: lock };
+    if (lock && el.type === "overlay") {
+      patch.height = computeHeightForOverlayWidth(el.width, el.baseWidth || OVERLAY_BASE_W, el.baseHeight || OVERLAY_BASE_H);
+    }
+    updateEditingElement(patch);
+  });
+  edCustomizeWidgetBtn?.addEventListener("click", () => {
+    switchTab("overlays");
+  });
   edFontSize?.addEventListener("input", () => updateEditingElement({ fontSize: Number(edFontSize.value) || 16 }));
   edColor?.addEventListener("input", () => updateEditingElement({ color: edColor.value }));
   edBgColor?.addEventListener("input", () => updateEditingElement({ bgColor: edBgColor.value }));
@@ -1305,302 +1816,6 @@
     edBgOpacityVal.textContent = `${edBgOpacity.value}%`;
     updateEditingElement({ bgOpacity: Number(edBgOpacity.value) });
   });
-
-  // ==================== DIRECT GO LIVE (RTMP STREAM KEY TANPA OBS) ====================
-  const streamPlatformSelect = document.getElementById("streamPlatformSelect");
-  const streamResSelect = document.getElementById("streamResSelect");
-  const rtmpUrlInput = document.getElementById("rtmpUrlInput");
-  const streamKeyInput = document.getElementById("streamKeyInput");
-  const toggleKeyVisBtn = document.getElementById("toggleKeyVisBtn");
-  const streamFpsSelect = document.getElementById("streamFpsSelect");
-  const streamBitrateSelect = document.getElementById("streamBitrateSelect");
-  const streamDesktopAudioToggle = document.getElementById("streamDesktopAudioToggle");
-  const streamMicToggle = document.getElementById("streamMicToggle");
-  const startLiveBtn = document.getElementById("startLiveBtn");
-  const testLocalRecBtn = document.getElementById("testLocalRecBtn");
-  const stopLiveBtn = document.getElementById("stopLiveBtn");
-  const rtmpStatusChip = document.getElementById("rtmpStatusChip");
-  const rtmpStatusMsg = document.getElementById("rtmpStatusMsg");
-  const rtmpTelemetry = document.getElementById("rtmpTelemetry");
-  const rtmpLogBox = document.getElementById("rtmpLogBox");
-  const rtmpHeaderBadge = document.getElementById("rtmpHeaderBadge");
-  const rtmpHeaderText = document.getElementById("rtmpHeaderText");
-  const rtmpTimerChip = document.getElementById("rtmpTimerChip");
-  const navLiveBadge = document.getElementById("navLiveBadge");
-
-  const PLATFORM_RTMP_DEFAULTS = {
-    youtube: "rtmp://a.rtmp.youtube.com/live2",
-    twitch: "rtmp://live.twitch.tv/app",
-    facebook: "rtmps://live-api-s.facebook.com:443/rtmp/"
-  };
-
-  let rtmpWs = null;
-  let rtmpRecorder = null;
-  let rtmpCaptureStream = null;
-  let rtmpMicStream = null;
-  let liveTimerInterval = null;
-  let liveStartedAt = null;
-
-  function applyStreamConfigToForm(st = {}) {
-    if (!streamPlatformSelect) return;
-    streamPlatformSelect.value = st.platform || "tiktok";
-    streamResSelect.value = st.resolution || "720p";
-    if (document.activeElement !== rtmpUrlInput) rtmpUrlInput.value = st.rtmpUrl || "";
-    if (document.activeElement !== streamKeyInput) streamKeyInput.value = st.streamKey || "";
-    streamFpsSelect.value = String(st.fps || 30);
-    streamBitrateSelect.value = String(st.bitrateKbps || 3500);
-    streamDesktopAudioToggle.checked = st.captureDesktopAudio !== false;
-    streamMicToggle.checked = st.captureMic !== false;
-  }
-
-  function saveStreamSettings() {
-    pushConfigPatch({
-      stream: {
-        platform: streamPlatformSelect.value,
-        rtmpUrl: rtmpUrlInput.value.trim(),
-        streamKey: streamKeyInput.value.trim(),
-        resolution: streamResSelect.value,
-        fps: Number(streamFpsSelect.value) || 30,
-        bitrateKbps: Number(streamBitrateSelect.value) || 3500,
-        captureDesktopAudio: streamDesktopAudioToggle.checked,
-        captureMic: streamMicToggle.checked
-      }
-    });
-  }
-
-  streamPlatformSelect?.addEventListener("change", () => {
-    const defUrl = PLATFORM_RTMP_DEFAULTS[streamPlatformSelect.value];
-    if (defUrl) rtmpUrlInput.value = defUrl;
-    saveStreamSettings();
-  });
-  [streamResSelect, streamFpsSelect, streamBitrateSelect, streamDesktopAudioToggle, streamMicToggle].forEach((el) =>
-    el?.addEventListener("change", saveStreamSettings)
-  );
-  rtmpUrlInput?.addEventListener("change", saveStreamSettings);
-  streamKeyInput?.addEventListener("change", saveStreamSettings);
-
-  toggleKeyVisBtn?.addEventListener("click", () => {
-    const isPass = streamKeyInput.type === "password";
-    streamKeyInput.type = isPass ? "text" : "password";
-    toggleKeyVisBtn.textContent = isPass ? "Sembunyi" : "Lihat";
-  });
-
-  function appendRtmpLog(line) {
-    if (!rtmpLogBox || !line) return;
-    if (rtmpLogBox.textContent.startsWith("Siap Go Live")) rtmpLogBox.textContent = "";
-    rtmpLogBox.textContent += (rtmpLogBox.textContent ? "\n" : "") + line;
-    const lines = rtmpLogBox.textContent.split("\n");
-    if (lines.length > 60) rtmpLogBox.textContent = lines.slice(-60).join("\n");
-    rtmpLogBox.scrollTop = rtmpLogBox.scrollHeight;
-  }
-
-  function formatDuration(ms) {
-    const s = Math.max(0, Math.floor(ms / 1000));
-    const h = String(Math.floor(s / 3600)).padStart(2, "0");
-    const m = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
-    const sec = String(s % 60).padStart(2, "0");
-    return h === "00" ? `${m}:${sec}` : `${h}:${m}:${sec}`;
-  }
-
-  function applyRtmpStatus(st = {}) {
-    const isLive = Boolean(st.streaming);
-    document.body.classList.toggle("is-live-streaming", isLive);
-    navLiveBadge?.classList.toggle("hidden", !isLive);
-    rtmpHeaderBadge?.classList.toggle("hidden", !isLive);
-    startLiveBtn?.classList.toggle("hidden", isLive);
-    testLocalRecBtn?.classList.toggle("hidden", isLive);
-    stopLiveBtn?.classList.toggle("hidden", !isLive);
-
-    if (rtmpStatusChip) {
-      rtmpStatusChip.textContent = isLive ? (st.mode === "local" ? "MEREKAM TES" : "ON AIR 🔴") : "OFFLINE";
-    }
-    if (rtmpStatusMsg && st.message) rtmpStatusMsg.textContent = st.message;
-    if (rtmpTelemetry) {
-      rtmpTelemetry.textContent = isLive
-        ? `FPS: ${st.fps || "--"} • Bitrate: ${st.bitrate || "--"}`
-        : "FPS: -- • Bitrate: --";
-    }
-
-    if (isLive) {
-      rtmpHeaderBadge.className = "status-pill status-error";
-      rtmpHeaderText.textContent = st.mode === "local" ? "REC TES" : "ON AIR";
-      liveStartedAt = st.startedAt || liveStartedAt || Date.now();
-      if (!liveTimerInterval) {
-        liveTimerInterval = setInterval(() => {
-          if (rtmpTimerChip && liveStartedAt) {
-            rtmpTimerChip.textContent = formatDuration(Date.now() - liveStartedAt);
-          }
-        }, 1000);
-      }
-    } else {
-      liveStartedAt = null;
-      if (liveTimerInterval) {
-        clearInterval(liveTimerInterval);
-        liveTimerInterval = null;
-      }
-    }
-  }
-
-  function cleanupLocalMediaRecorder() {
-    if (rtmpRecorder && rtmpRecorder.state !== "inactive") {
-      try { rtmpRecorder.stop(); } catch (_e) {}
-    }
-    rtmpRecorder = null;
-    if (rtmpCaptureStream) {
-      rtmpCaptureStream.getTracks().forEach((t) => t.stop());
-      rtmpCaptureStream = null;
-    }
-    if (rtmpMicStream) {
-      rtmpMicStream.getTracks().forEach((t) => t.stop());
-      rtmpMicStream = null;
-    }
-    if (rtmpWs) {
-      try { rtmpWs.close(); } catch (_e) {}
-      rtmpWs = null;
-    }
-  }
-
-  async function startGoLive(testLocalRecord = false) {
-    saveStreamSettings();
-    const rtmpUrl = rtmpUrlInput.value.trim();
-    const streamKey = streamKeyInput.value.trim();
-
-    if (!testLocalRecord && (!rtmpUrl || !/^rtmps?:\/\//i.test(rtmpUrl))) {
-      rtmpStatusMsg.textContent = "Isi RTMP Server URL terlebih dahulu (contoh: rtmp://... atau rtmps://...).";
-      rtmpUrlInput.focus();
-      return;
-    }
-
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
-      rtmpStatusMsg.textContent = "Fitur Go Live langsung membutuhkan Google Chrome / Chromium (bukan browser bawaan).";
-      sendWS({ type: "open_dashboard_chrome" });
-      return;
-    }
-
-    // Pindah ke Canvas Preview & sembunyikan seleksi agar bersih tanpa garis edit
-    switchTab("preview");
-    selectObsSource(null);
-    await new Promise((r) => setTimeout(r, 180));
-
-    try {
-      const fps = Number(streamFpsSelect.value) || 30;
-      const capStream = await navigator.mediaDevices.getDisplayMedia({
-        preferCurrentTab: true,
-        video: { frameRate: { ideal: fps, max: 60 } },
-        audio: false
-      });
-
-      const videoTrack = capStream.getVideoTracks()[0];
-      if (videoTrack && typeof window.CropTarget !== "undefined" && typeof videoTrack.cropTo === "function") {
-        try {
-          const target = await window.CropTarget.fromElement(previewCanvas);
-          await videoTrack.cropTo(target);
-          appendRtmpLog("[OK] Region Capture aktif — output 100% hanya kotak Canvas!");
-        } catch (cropErr) {
-          appendRtmpLog(`[INFO] Crop otomatis dilewati (${cropErr?.message || "fallback full"})`);
-        }
-      }
-
-      rtmpCaptureStream = capStream;
-      const combinedTracks = [videoTrack];
-      let hasBrowserAudio = false;
-
-      if (streamMicToggle.checked) {
-        try {
-          rtmpMicStream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-            video: false
-          });
-          const micTrack = rtmpMicStream.getAudioTracks()[0];
-          if (micTrack) {
-            combinedTracks.push(micTrack);
-            hasBrowserAudio = true;
-          }
-        } catch (micErr) {
-          appendRtmpLog(`[INFO] Mic tidak aktif (${micErr.message}), lanjut tanpa mic browser.`);
-        }
-      }
-
-      const finalStream = new MediaStream(combinedTracks);
-      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-      rtmpWs = new WebSocket(`${proto}//${window.location.host}/ws/rtmp`);
-      rtmpWs.binaryType = "arraybuffer";
-
-      rtmpWs.onopen = () => {
-        rtmpWs.send(
-          JSON.stringify({
-            type: "start",
-            testLocalRecord,
-            rtmpUrl,
-            streamKey,
-            aspect: currentConfig.stageAspect || "9:16",
-            resolution: streamResSelect.value || "720p",
-            fps,
-            bitrateKbps: Number(streamBitrateSelect.value) || 3500,
-            captureDesktopAudio: streamDesktopAudioToggle.checked,
-            hasBrowserAudio
-          })
-        );
-
-        const mimeCandidates = hasBrowserAudio
-          ? ["video/webm;codecs=vp8,opus", "video/webm;codecs=h264,opus", "video/webm"]
-          : ["video/webm;codecs=vp8", "video/webm;codecs=h264", "video/webm"];
-        const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
-        const recOpts = {
-          videoBitsPerSecond: (Number(streamBitrateSelect.value) || 3500) * 1000
-        };
-        if (mimeType) recOpts.mimeType = mimeType;
-
-        let chunkQueue = Promise.resolve();
-        rtmpRecorder = new MediaRecorder(finalStream, recOpts);
-        rtmpRecorder.ondataavailable = (ev) => {
-          if (!ev.data || ev.data.size === 0) return;
-          const blob = ev.data;
-          chunkQueue = chunkQueue
-            .then(() => blob.arrayBuffer())
-            .then((buf) => {
-              if (rtmpWs && rtmpWs.readyState === WebSocket.OPEN) {
-                rtmpWs.send(buf);
-              }
-            })
-            .catch(() => {});
-        };
-        rtmpRecorder.onerror = (ev) => {
-          appendRtmpLog(`[ERROR] MediaRecorder: ${ev.error?.message || "stopped"}`);
-        };
-        rtmpRecorder.start(250);
-      };
-
-      rtmpWs.onerror = () => {
-        appendRtmpLog("[ERROR] WebSocket RTMP terputus");
-      };
-
-      rtmpWs.onclose = () => {
-        cleanupLocalMediaRecorder();
-      };
-
-      videoTrack.addEventListener("ended", () => {
-        appendRtmpLog("[INFO] Capture layar dihentikan oleh browser");
-        sendWS({ type: "rtmp_stop" });
-        cleanupLocalMediaRecorder();
-      });
-    } catch (err) {
-      cleanupLocalMediaRecorder();
-      if (err?.name !== "NotAllowedError") {
-        rtmpStatusMsg.textContent = `Gagal memulai capture: ${err.message}`;
-      }
-    }
-  }
-
-  const headerStopLiveBtn = document.getElementById("headerStopLiveBtn");
-  startLiveBtn?.addEventListener("click", () => startGoLive(false));
-  testLocalRecBtn?.addEventListener("click", () => startGoLive(true));
-  const handleStopLive = () => {
-    sendWS({ type: "rtmp_stop" });
-    cleanupLocalMediaRecorder();
-  };
-  stopLiveBtn?.addEventListener("click", handleStopLive);
-  headerStopLiveBtn?.addEventListener("click", handleStopLive);
 
   // ==================== OVERLAY OBS WIDGETS MANAGER (LIKES, FOLLOWERS, STATS) ====================
   const urlLikesInput = document.getElementById("urlLikesInput");
@@ -1744,11 +1959,6 @@
             scrcpyLogBox.textContent = msg.data.scrcpyLogs.join("\n");
             scrcpyLogBox.scrollTop = scrcpyLogBox.scrollHeight;
           }
-          if (msg.data.rtmp) applyRtmpStatus(msg.data.rtmp);
-          if (Array.isArray(msg.data.rtmpLogs) && msg.data.rtmpLogs.length && rtmpLogBox) {
-            rtmpLogBox.textContent = msg.data.rtmpLogs.join("\n");
-            rtmpLogBox.scrollTop = rtmpLogBox.scrollHeight;
-          }
           applyConfigToForm(msg.data.config || {});
           renderPinnedBar(msg.data.pinned || null);
 
@@ -1766,10 +1976,6 @@
           applyScrcpyStatus(msg.data || {});
         } else if (msg.event === "scrcpy_log") {
           appendLog(msg.data);
-        } else if (msg.event === "rtmp_status") {
-          applyRtmpStatus(msg.data || {});
-        } else if (msg.event === "rtmp_log") {
-          appendRtmpLog(msg.data);
         } else if (msg.event === "last_wifi") {
           wifiIpInput.value = msg.data || "";
         } else if (msg.event === "status") {

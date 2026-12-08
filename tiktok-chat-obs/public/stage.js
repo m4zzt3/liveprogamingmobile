@@ -27,13 +27,68 @@
     return `rgba(${r}, ${g}, ${b}, ${(Number(alphaPct ?? 72) / 100).toFixed(2)})`;
   }
 
+  const OVERLAY_BASE_W = 420;
+  const OVERLAY_BASE_H = 150;
+  const stageScaleObservers = new Map();
+
+  function isBuiltinWidgetUrl(url) {
+    if (!url) return false;
+    const clean = String(url).split("?")[0].trim();
+    return clean === "/overlay/likes" || clean === "/overlay/followers" || clean === "/overlay/stats";
+  }
+
+  function withEmbedQuery(url) {
+    if (!isBuiltinWidgetUrl(url)) return url;
+    return url.includes("?") ? `${url}&embed=1` : `${url}?embed=1`;
+  }
+
+  function updateStageExternalScale(wrap, stage, baseW, baseH) {
+    if (!wrap || !stage) return;
+    const cw = wrap.clientWidth || baseW;
+    const ch = wrap.clientHeight || baseH;
+    const scale = Math.max(0.08, Math.min(cw / baseW, ch / baseH));
+    stage.style.width = `${baseW}px`;
+    stage.style.height = `${baseH}px`;
+    stage.style.transform = `scale(${scale})`;
+  }
+
   function renderStageElements(elements = []) {
     if (!stageElementsLayer) return;
-    stageElementsLayer.innerHTML = "";
-    for (const el of elements) {
-      if (el.visible === false) continue;
-      const wrap = document.createElement("div");
-      wrap.className = "stage-el";
+    const visibleEls = elements.filter((el) => el && el.visible !== false);
+    const keepIds = new Set(visibleEls.map((el) => el.id));
+
+    Array.from(stageElementsLayer.children).forEach((node) => {
+      const sid = node.dataset?.elId;
+      if (!keepIds.has(sid)) {
+        const obs = stageScaleObservers.get(sid);
+        if (obs) {
+          obs.disconnect();
+          stageScaleObservers.delete(sid);
+        }
+        node.remove();
+      }
+    });
+
+    for (const el of visibleEls) {
+      let wrap = stageElementsLayer.querySelector(`.stage-el[data-el-id="${CSS.escape(el.id)}"]`);
+      if (wrap && wrap.dataset.elType !== el.type) {
+        const obs = stageScaleObservers.get(el.id);
+        if (obs) {
+          obs.disconnect();
+          stageScaleObservers.delete(el.id);
+        }
+        wrap.remove();
+        wrap = null;
+      }
+
+      if (!wrap) {
+        wrap = document.createElement("div");
+        wrap.className = "stage-el";
+        wrap.dataset.elId = el.id;
+        wrap.dataset.elType = el.type;
+        stageElementsLayer.appendChild(wrap);
+      }
+
       wrap.style.left = `${el.x}%`;
       wrap.style.top = `${el.y}%`;
       wrap.style.width = `${el.width}%`;
@@ -41,29 +96,83 @@
       wrap.style.zIndex = String(el.zIndex ?? 15);
 
       if (el.type === "text") {
-        const box = document.createElement("div");
-        box.className = "stage-el-text";
+        let box = wrap.querySelector(".stage-el-text");
+        if (!box) {
+          wrap.innerHTML = "";
+          box = document.createElement("div");
+          box.className = "stage-el-text";
+          wrap.appendChild(box);
+        }
         box.textContent = el.content || "";
         box.style.fontSize = `${el.fontSize || 16}px`;
         box.style.color = el.color || "#ffffff";
         box.style.fontWeight = el.bold === false ? "500" : "800";
         box.style.background = hexToRgba(el.bgColor, el.bgOpacity);
         box.style.textAlign = el.align || "center";
-        wrap.appendChild(box);
       } else if (el.type === "overlay" && el.url) {
-        const ifr = document.createElement("iframe");
-        ifr.className = "stage-el-iframe";
-        ifr.src = el.url;
-        ifr.allow = "autoplay";
-        wrap.appendChild(ifr);
+        const targetSrc = withEmbedQuery(el.url);
+        const baseW = Number(el.baseWidth) || OVERLAY_BASE_W;
+        const baseH = Number(el.baseHeight) || OVERLAY_BASE_H;
+        if (isBuiltinWidgetUrl(el.url)) {
+          let ifr = wrap.querySelector(":scope > iframe.stage-el-iframe");
+          if (!ifr) {
+            wrap.innerHTML = "";
+            ifr = document.createElement("iframe");
+            ifr.className = "stage-el-iframe";
+            ifr.allow = "autoplay";
+            wrap.appendChild(ifr);
+          }
+          if (ifr.dataset.loadedSrc !== targetSrc) {
+            ifr.src = targetSrc;
+            ifr.dataset.loadedSrc = targetSrc;
+          }
+        } else {
+          let shell = wrap.querySelector(":scope > .stage-el-scale-shell");
+          let stage = shell?.querySelector(".stage-el-scale-stage");
+          let ifr = stage?.querySelector("iframe");
+          if (!shell || !stage || !ifr) {
+            wrap.innerHTML = "";
+            shell = document.createElement("div");
+            shell.className = "stage-el-scale-shell";
+            stage = document.createElement("div");
+            stage.className = "stage-el-scale-stage";
+            ifr = document.createElement("iframe");
+            ifr.allow = "autoplay";
+            stage.appendChild(ifr);
+            shell.appendChild(stage);
+            wrap.appendChild(shell);
+
+            if (typeof ResizeObserver !== "undefined") {
+              const prevObs = stageScaleObservers.get(el.id);
+              if (prevObs) prevObs.disconnect();
+              const ro = new ResizeObserver(() => {
+                const cur = (config.elements || []).find((x) => x.id === el.id);
+                updateStageExternalScale(wrap, stage, Number(cur?.baseWidth) || OVERLAY_BASE_W, Number(cur?.baseHeight) || OVERLAY_BASE_H);
+              });
+              ro.observe(wrap);
+              stageScaleObservers.set(el.id, ro);
+            }
+          }
+          if (ifr.dataset.loadedSrc !== targetSrc) {
+            ifr.src = targetSrc;
+            ifr.dataset.loadedSrc = targetSrc;
+          }
+          updateStageExternalScale(wrap, stage, baseW, baseH);
+        }
       } else if (el.type === "image" && el.url) {
-        const img = document.createElement("img");
-        img.className = "stage-el-img";
-        img.src = el.url;
-        img.alt = "";
-        wrap.appendChild(img);
+        let img = wrap.querySelector(".stage-el-img");
+        if (!img) {
+          wrap.innerHTML = "";
+          img = document.createElement("img");
+          img.className = "stage-el-img";
+          img.alt = "";
+          wrap.appendChild(img);
+        }
+        if (img.dataset.loadedSrc !== el.url) {
+          img.src = el.url;
+          img.dataset.loadedSrc = el.url;
+        }
       }
-      stageElementsLayer.appendChild(wrap);
     }
   }
 
@@ -105,8 +214,10 @@
       btn.classList.toggle("active", btn.dataset.aspect === (config.stageAspect || "fill"));
     });
 
-    scrcpyVideo.classList.toggle("fit-cover", config.videoFit === "cover");
-    scrcpyVideo.classList.toggle("fit-contain", config.videoFit !== "cover");
+    const vFit = config.videoFit || "contain";
+    scrcpyVideo.classList.toggle("fit-cover", vFit === "cover");
+    scrcpyVideo.classList.toggle("fit-fill", vFit === "fill");
+    scrcpyVideo.classList.toggle("fit-contain", vFit !== "cover" && vFit !== "fill");
 
     const vb = config.videoBox;
     scrcpyVideo.style.inset = "auto";

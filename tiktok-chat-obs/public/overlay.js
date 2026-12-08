@@ -1,8 +1,6 @@
 (() => {
   const chatStream = document.getElementById("chatStream");
   const pinnedSlot = document.getElementById("pinnedSlot");
-  const viewerPill = document.getElementById("viewerPill");
-  const viewerCountEl = document.getElementById("viewerCount");
 
   const NAME_PALETTE = [
     "#25f4ee",
@@ -71,17 +69,7 @@
       .filter(Boolean)
       .join(" ");
 
-    updateViewerPill();
     trimOverflow();
-  }
-
-  function updateViewerPill() {
-    if (config.showViewerBadge && statusState.connected) {
-      viewerCountEl.textContent = Number(statusState.viewerCount || 0).toLocaleString("id-ID");
-      viewerPill.classList.remove("hidden");
-    } else {
-      viewerPill.classList.add("hidden");
-    }
   }
 
   function createAvatarEl(nickname, avatarUrl, color) {
@@ -356,10 +344,8 @@
           applyConfig(msg.data);
         } else if (msg.event === "status") {
           statusState = msg.data;
-          updateViewerPill();
         } else if (msg.event === "viewers") {
           statusState.viewerCount = msg.data?.viewerCount ?? 0;
-          updateViewerPill();
         } else if (msg.event === "pin") {
           renderPinned(msg.data);
         } else if (msg.event === "clear") {

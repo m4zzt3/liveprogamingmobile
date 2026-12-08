@@ -170,7 +170,7 @@ body.aspect-9-16 .stage-canvas {
   inset: 0;
   width: 100%;
   height: 100%;
-  background: #000;
+  background: transparent;
   z-index: 1;
 }
 
@@ -180,6 +180,10 @@ body.aspect-9-16 .stage-canvas {
 
 .scrcpy-video.fit-cover {
   object-fit: cover;
+}
+
+.scrcpy-video.fit-fill {
+  object-fit: fill;
 }
 
 /* Empty Prompt */
@@ -316,6 +320,30 @@ body.aspect-9-16 .stage-canvas {
   height: 100%;
   border: none;
   background: transparent;
+}
+
+.stage-el-scale-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage-el-scale-stage {
+  flex-shrink: 0;
+  transform-origin: center center;
+  pointer-events: none;
+}
+
+.stage-el-scale-stage iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  pointer-events: none;
 }
 
 .stage-el-img {

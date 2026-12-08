@@ -12,17 +12,20 @@ const os = require("os");
 const path = require("path");
 const WebSocket = require("ws");
 
-let FFMPEG_BIN = "ffmpeg";
-try {
-  const staticBin = require("ffmpeg-static");
-  if (staticBin && fs.existsSync(staticBin)) FFMPEG_BIN = staticBin;
-} catch (_e) {}
-
 const PORT = Number(process.env.PORT) || 3131;
 const CONFIG_PATH = path.join(__dirname, "config.json");
-const RECORDINGS_DIR = path.join(__dirname, "recordings");
 const LAST_IP_PATH = path.join(__dirname, "..", "last_wifi.txt");
 const PUBLIC_DIR = path.join(__dirname, "public");
+
+// Pastikan binary Homebrew (Apple Silicon & Intel) terdeteksi saat dijalankan di macOS
+if (process.platform === "darwin") {
+  const macPaths = ["/opt/homebrew/bin", "/usr/local/bin"];
+  const curPath = process.env.PATH || "";
+  const extra = macPaths.filter((p) => fs.existsSync(p) && !curPath.split(":").includes(p));
+  if (extra.length) {
+    process.env.PATH = `${extra.join(":")}:${curPath}`;
+  }
+}
 
 const DEFAULT_CONFIG = {
   username: "",
@@ -38,7 +41,7 @@ const DEFAULT_CONFIG = {
   showFollow: true,
   showJoin: false,
   showLike: false,
-  showViewerBadge: true,
+  showViewerBadge: false,
   align: "left",
   direction: "bottom",
   accentColor: "#00f2ea",
@@ -78,17 +81,6 @@ const DEFAULT_CONFIG = {
   },
   // Elemen custom di atas Canvas (Teks, Link Overlay URL, Gambar/Logo)
   elements: [],
-  // Pengaturan Go Live RTMP langsung tanpa OBS
-  stream: {
-    platform: "tiktok",
-    rtmpUrl: "",
-    streamKey: "",
-    resolution: "720p", // 720p | 1080p
-    fps: 30,
-    bitrateKbps: 3500,
-    captureDesktopAudio: true,
-    captureMic: true
-  },
   // Pengaturan Overlay Widgets OBS (/overlay/likes, /overlay/followers, /overlay/stats)
   widgets: {
     likeTitle: "TOTAL LIKE",
@@ -198,7 +190,6 @@ function loadConfig() {
         camBox: { ...DEFAULT_CONFIG.camBox, ...(raw.camBox || {}) },
         chatBox: { ...DEFAULT_CONFIG.chatBox, ...(raw.chatBox || {}) },
         elements: Array.isArray(raw.elements) ? raw.elements : [],
-        stream: { ...DEFAULT_CONFIG.stream, ...(raw.stream || {}) },
         widgets: { ...DEFAULT_CONFIG.widgets, ...(raw.widgets || {}) }
       };
     }
@@ -211,7 +202,6 @@ function loadConfig() {
     camBox: { ...DEFAULT_CONFIG.camBox },
     chatBox: { ...DEFAULT_CONFIG.chatBox },
     elements: [],
-    stream: { ...DEFAULT_CONFIG.stream },
     widgets: { ...DEFAULT_CONFIG.widgets }
   };
 }
@@ -243,21 +233,7 @@ let appConfig = loadConfig();
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocket.Server({ noServer: true });
-const rtmpWss = new WebSocket.Server({ noServer: true });
-
-server.on("upgrade", (req, socket, head) => {
-  const pathname = (req.url || "/").split("?")[0];
-  if (pathname === "/ws/rtmp") {
-    rtmpWss.handleUpgrade(req, socket, head, (ws) => {
-      rtmpWss.emit("connection", ws, req);
-    });
-  } else {
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      wss.emit("connection", ws, req);
-    });
-  }
-});
+const wss = new WebSocket.Server({ server });
 
 app.use(express.json());
 app.use(express.static(PUBLIC_DIR));
@@ -470,7 +446,16 @@ async function startScrcpy(presetKey, manualTarget = "") {
   try {
     const scrcpyEnv = { ...process.env };
     const localServerPath = path.join(__dirname, "..", "scrcpy-server-v4.1");
-    if (!scrcpyEnv.SCRCPY_SERVER_PATH && !fs.existsSync("/usr/share/scrcpy/scrcpy-server") && fs.existsSync(localServerPath)) {
+    const hasSystemScrcpyServer =
+      fs.existsSync("/usr/share/scrcpy/scrcpy-server") ||
+      fs.existsSync("/opt/homebrew/share/scrcpy/scrcpy-server") ||
+      fs.existsSync("/usr/local/share/scrcpy/scrcpy-server");
+    if (
+      process.platform === "linux" &&
+      !scrcpyEnv.SCRCPY_SERVER_PATH &&
+      !hasSystemScrcpyServer &&
+      fs.existsSync(localServerPath)
+    ) {
       scrcpyEnv.SCRCPY_SERVER_PATH = localServerPath;
     }
 
@@ -549,19 +534,41 @@ async function startScrcpy(presetKey, manualTarget = "") {
 }
 
 function openUrlInBrowser(url, appMode = false) {
-  const candidates = appMode
-    ? [
-        { cmd: "google-chrome", args: [`--app=${url}`, "--window-size=1280,720"] },
-        { cmd: "chromium", args: [`--app=${url}`, "--window-size=1280,720"] },
-        { cmd: "chromium-browser", args: [`--app=${url}`, "--window-size=1280,720"] },
-        { cmd: "xdg-open", args: [url] }
-      ]
-    : [
-        { cmd: "google-chrome", args: [url] },
-        { cmd: "chromium", args: [url] },
-        { cmd: "firefox", args: [url] },
-        { cmd: "xdg-open", args: [url] }
-      ];
+  let candidates;
+  if (process.platform === "darwin") {
+    const chromeBin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    candidates = appMode
+      ? [
+          ...(fs.existsSync(chromeBin) ? [{ cmd: chromeBin, args: [`--app=${url}`, "--window-size=1280,720"] }] : []),
+          { cmd: "open", args: ["-a", "Google Chrome", url] },
+          { cmd: "open", args: [url] }
+        ]
+      : [
+          { cmd: "open", args: ["-a", "Google Chrome", url] },
+          { cmd: "open", args: [url] }
+        ];
+  } else if (process.platform === "win32") {
+    candidates = appMode
+      ? [
+          { cmd: "cmd", args: ["/c", "start", "", "chrome", `--app=${url}`, "--window-size=1280,720"] },
+          { cmd: "cmd", args: ["/c", "start", "", url] }
+        ]
+      : [{ cmd: "cmd", args: ["/c", "start", "", url] }];
+  } else {
+    candidates = appMode
+      ? [
+          { cmd: "google-chrome", args: [`--app=${url}`, "--window-size=1280,720"] },
+          { cmd: "chromium", args: [`--app=${url}`, "--window-size=1280,720"] },
+          { cmd: "chromium-browser", args: [`--app=${url}`, "--window-size=1280,720"] },
+          { cmd: "xdg-open", args: [url] }
+        ]
+      : [
+          { cmd: "google-chrome", args: [url] },
+          { cmd: "chromium", args: [url] },
+          { cmd: "firefox", args: [url] },
+          { cmd: "xdg-open", args: [url] }
+        ];
+  }
 
   const tryNext = (i) => {
     if (i >= candidates.length) {
@@ -974,10 +981,10 @@ function clamp(n, min, max, fallback) {
 
 function sanitizeBox(patchBox, fallback, allowRadius = false) {
   const out = {
-    x: clamp(patchBox.x, -50, 98, fallback.x),
-    y: clamp(patchBox.y, -50, 98, fallback.y),
-    width: clamp(patchBox.width, 6, 150, fallback.width),
-    height: clamp(patchBox.height, 6, 150, fallback.height),
+    x: clamp(patchBox.x, -200, 120, fallback.x),
+    y: clamp(patchBox.y, -200, 120, fallback.y),
+    width: clamp(patchBox.width, 6, 350, fallback.width),
+    height: clamp(patchBox.height, 6, 350, fallback.height),
     zIndex: clamp(patchBox.zIndex, 1, 99, fallback.zIndex ?? 1),
     visible: patchBox.visible !== undefined ? Boolean(patchBox.visible) : fallback.visible !== false,
     locked: patchBox.locked !== undefined ? Boolean(patchBox.locked) : Boolean(fallback.locked)
@@ -998,16 +1005,21 @@ function sanitizeElement(el, idx) {
     if (/^(https?:\/\/|\/|data:image\/)/i.test(s)) return s.slice(0, 450000);
     return `https://${s}`.slice(0, 2000);
   };
+  const widgetKey = ["likes", "followers", "stats"].includes(el.widgetKey) ? el.widgetKey : "";
   return {
     id,
     type,
+    widgetKey,
     label: String(el.label || (type === "overlay" ? "Link Overlay" : type === "image" ? "Gambar" : "Teks")).slice(0, 60),
     content: String(el.content || "").slice(0, 300),
     url: type === "text" ? "" : safeUrl(el.url),
     x: clamp(el.x, -40, 98, 5),
     y: clamp(el.y, -40, 98, 5),
-    width: clamp(el.width, 6, 150, type === "overlay" ? 55 : 48),
-    height: clamp(el.height, 4, 150, type === "overlay" ? 30 : 12),
+    width: clamp(el.width, 6, 150, type === "overlay" ? 45 : 48),
+    height: clamp(el.height, 3, 150, type === "overlay" ? 18 : 12),
+    baseWidth: clamp(el.baseWidth, 120, 1920, 420),
+    baseHeight: clamp(el.baseHeight, 60, 1080, 150),
+    lockAspect: el.lockAspect !== undefined ? Boolean(el.lockAspect) : type === "overlay",
     zIndex: clamp(el.zIndex, 1, 99, 15 + idx),
     fontSize: clamp(el.fontSize, 8, 60, 16),
     color: typeof el.color === "string" && /^#[0-9a-fA-F]{6}$/.test(el.color) ? el.color : "#ffffff",
@@ -1027,7 +1039,6 @@ function sanitizeConfig(patch) {
     camBox: { ...DEFAULT_CONFIG.camBox, ...(appConfig.camBox || {}) },
     chatBox: { ...DEFAULT_CONFIG.chatBox, ...(appConfig.chatBox || {}) },
     elements: Array.isArray(appConfig.elements) ? [...appConfig.elements] : [],
-    stream: { ...appConfig.stream },
     widgets: { ...DEFAULT_CONFIG.widgets, ...(appConfig.widgets || {}) }
   };
   const validThemes = ["gaming-neon", "glass-clean", "compact-box", "transparent-text"];
@@ -1057,7 +1068,7 @@ function sanitizeConfig(patch) {
     next.accentColor = patch.accentColor;
   }
   if (["fill", "16:9", "9:16"].includes(patch.stageAspect)) next.stageAspect = patch.stageAspect;
-  if (["contain", "cover"].includes(patch.videoFit)) next.videoFit = patch.videoFit;
+  if (["contain", "cover", "fill"].includes(patch.videoFit)) next.videoFit = patch.videoFit;
 
   if (patch.videoBox && typeof patch.videoBox === "object") {
     next.videoBox = sanitizeBox(patch.videoBox, next.videoBox, true);
@@ -1074,20 +1085,6 @@ function sanitizeConfig(patch) {
       .slice(0, 20)
       .map((el, idx) => sanitizeElement(el, idx))
       .filter(Boolean);
-  }
-
-  if (patch.stream && typeof patch.stream === "object") {
-    const s = patch.stream;
-    if (["tiktok", "youtube", "twitch", "facebook", "custom"].includes(s.platform)) {
-      next.stream.platform = s.platform;
-    }
-    if (typeof s.rtmpUrl === "string") next.stream.rtmpUrl = s.rtmpUrl.trim().slice(0, 300);
-    if (typeof s.streamKey === "string") next.stream.streamKey = s.streamKey.trim().slice(0, 300);
-    if (["720p", "1080p"].includes(s.resolution)) next.stream.resolution = s.resolution;
-    if (s.fps !== undefined) next.stream.fps = Number(s.fps) === 60 ? 60 : 30;
-    if (s.bitrateKbps !== undefined) next.stream.bitrateKbps = clamp(s.bitrateKbps, 1000, 12000, 3500);
-    if (typeof s.captureDesktopAudio === "boolean") next.stream.captureDesktopAudio = s.captureDesktopAudio;
-    if (typeof s.captureMic === "boolean") next.stream.captureMic = s.captureMic;
   }
 
   if (patch.widgets && typeof patch.widgets === "object") {
@@ -1116,275 +1113,6 @@ function sanitizeConfig(patch) {
   return next;
 }
 
-// ======================== DIRECT RTMP STREAMING ENGINE ========================
-let rtmpFfmpegProc = null;
-let rtmpPwAudioProc = null;
-let activeRtmpWs = null;
-let rtmpSecretKey = "";
-let rtmpLogs = [];
-let rtmpState = {
-  streaming: false,
-  mode: null, // "rtmp" | "local"
-  startedAt: null,
-  fps: 0,
-  bitrate: "",
-  message: "Siap Go Live langsung (tanpa OBS)",
-  lastRecordFile: ""
-};
-
-function maskSecret(text) {
-  let out = String(text || "");
-  if (rtmpSecretKey && rtmpSecretKey.length >= 4) {
-    out = out.split(rtmpSecretKey).join("****");
-  }
-  return out;
-}
-
-function pushRtmpLog(line) {
-  const clean = maskSecret(line).trim();
-  if (!clean) return;
-  const entry = `[${new Date().toLocaleTimeString("id-ID")}] ${clean}`;
-  rtmpLogs.push(entry);
-  if (rtmpLogs.length > 60) rtmpLogs = rtmpLogs.slice(-60);
-  broadcast({ event: "rtmp_log", data: entry });
-}
-
-function updateRtmpState(patch) {
-  rtmpState = { ...rtmpState, ...patch };
-  broadcast({ event: "rtmp_status", data: rtmpState });
-}
-
-function stopRtmpStream(reason = "Siaran RTMP dihentikan") {
-  if (rtmpPwAudioProc) {
-    try { rtmpPwAudioProc.kill("SIGTERM"); } catch (_e) {}
-    rtmpPwAudioProc = null;
-  }
-  if (rtmpFfmpegProc) {
-    try {
-      rtmpFfmpegProc.stdin?.end();
-      rtmpFfmpegProc.kill("SIGTERM");
-    } catch (_e) {}
-    rtmpFfmpegProc = null;
-  }
-  if (activeRtmpWs) {
-    try {
-      if (activeRtmpWs.readyState === WebSocket.OPEN) activeRtmpWs.close();
-    } catch (_e) {}
-    activeRtmpWs = null;
-  }
-  rtmpSecretKey = "";
-  updateRtmpState({
-    streaming: false,
-    mode: null,
-    startedAt: null,
-    fps: 0,
-    bitrate: "",
-    message: reason
-  });
-}
-
-rtmpWss.on("connection", (ws) => {
-  let started = false;
-
-  ws.on("message", (data, isBinary) => {
-    if (!isBinary && !started) {
-      try {
-        const cfg = JSON.parse(data.toString());
-        if (cfg.type !== "start") return;
-
-        stopRtmpStream("Memulai sesi siaran baru...");
-        activeRtmpWs = ws;
-        started = true;
-
-        const isLocal = Boolean(cfg.testLocalRecord);
-        const rtmpUrl = String(cfg.rtmpUrl || appConfig.stream.rtmpUrl || "").trim();
-        const streamKey = String(cfg.streamKey || appConfig.stream.streamKey || "").trim();
-        rtmpSecretKey = streamKey;
-
-        let outputTarget = "";
-        if (isLocal) {
-          fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
-          const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-          outputTarget = path.join(RECORDINGS_DIR, `live-test-${stamp}.flv`);
-        } else {
-          if (!rtmpUrl || !/^rtmps?:\/\//i.test(rtmpUrl)) {
-            pushRtmpLog("[ERROR] URL RTMP tidak valid (harus diawali rtmp:// atau rtmps://)");
-            updateRtmpState({ streaming: false, message: "URL RTMP tidak valid" });
-            ws.close();
-            return;
-          }
-          outputTarget = streamKey
-            ? `${rtmpUrl.replace(/\/+$/, "")}/${streamKey.replace(/^\/+/, "")}`
-            : rtmpUrl;
-        }
-
-        const isPortrait = (cfg.aspect || appConfig.stageAspect) === "9:16";
-        const is1080 = (cfg.resolution || appConfig.stream.resolution) === "1080p";
-        const width = isPortrait ? (is1080 ? 1080 : 720) : (is1080 ? 1920 : 1280);
-        const height = isPortrait ? (is1080 ? 1920 : 1280) : (is1080 ? 1080 : 720);
-        const fps = Number(cfg.fps || appConfig.stream.fps) === 60 ? 60 : 30;
-        const bitrate = clamp(cfg.bitrateKbps || appConfig.stream.bitrateKbps, 1000, 12000, 3500);
-        const hasBrowserAudio = Boolean(cfg.hasBrowserAudio);
-        const wantDesktopAudio = Boolean(cfg.captureDesktopAudio) && fs.existsSync("/usr/bin/pw-cat");
-
-        const ffArgs = [
-          "-hide_banner",
-          "-loglevel", "info",
-          "-fflags", "+genpts+discardcorrupt",
-          "-thread_queue_size", "1024",
-          "-f", "webm",
-          "-i", "pipe:0"
-        ];
-
-        let stdioCfg = ["pipe", "pipe", "pipe"];
-        if (wantDesktopAudio) {
-          ffArgs.push(
-            "-thread_queue_size", "1024",
-            "-f", "s16le",
-            "-ar", "48000",
-            "-ac", "2",
-            "-i", "pipe:3"
-          );
-          stdioCfg = ["pipe", "pipe", "pipe", "pipe"];
-        } else if (!hasBrowserAudio) {
-          ffArgs.push("-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100");
-        }
-
-        if (wantDesktopAudio && hasBrowserAudio) {
-          ffArgs.push(
-            "-filter_complex",
-            "[0:a]aresample=48000,volume=1.15[mic];[1:a]volume=0.95[desk];[mic][desk]amix=inputs=2:duration=first:dropout_transition=2[aout]",
-            "-map", "0:v:0",
-            "-map", "[aout]"
-          );
-        } else if (wantDesktopAudio && !hasBrowserAudio) {
-          ffArgs.push("-map", "0:v:0", "-map", "1:a:0");
-        } else if (!wantDesktopAudio && hasBrowserAudio) {
-          ffArgs.push("-map", "0:v:0", "-map", "0:a:0");
-        } else {
-          ffArgs.push("-map", "0:v:0", "-map", "1:a:0", "-shortest");
-        }
-
-        ffArgs.push(
-          "-vf",
-          `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p`,
-          "-c:v", "libx264",
-          "-profile:v", "main",
-          "-level", "4.1",
-          "-preset", "veryfast",
-          "-tune", "zerolatency",
-          "-b:v", `${bitrate}k`,
-          "-maxrate", `${bitrate}k`,
-          "-bufsize", `${bitrate * 2}k`,
-          "-r", String(fps),
-          "-g", String(fps * 2),
-          "-keyint_min", String(fps * 2),
-          "-sc_threshold", "0",
-          "-pix_fmt", "yuv420p",
-          "-c:a", "aac",
-          "-b:a", "128k",
-          "-ar", "44100",
-          "-flvflags", "no_duration_filesize",
-          "-f", "flv",
-          outputTarget
-        );
-
-        pushRtmpLog(
-          `Memulai ${isLocal ? "Rekam Tes Lokal" : "Go Live RTMP"} (${width}x${height} @${fps}fps, ${bitrate}kbps, DesktopAudio=${wantDesktopAudio ? "ON" : "OFF"}, Mic=${hasBrowserAudio ? "ON" : "OFF"})`
-        );
-
-        const ff = spawn(FFMPEG_BIN, ffArgs, { stdio: stdioCfg });
-        rtmpFfmpegProc = ff;
-
-        ff.stdin.on("error", () => {});
-        ff.stdout.on("error", () => {});
-        ff.stderr.on("error", () => {});
-
-        if (wantDesktopAudio && ff.stdio[3]) {
-          ff.stdio[3].on("error", () => {});
-          const pw = spawn(
-            "pw-cat",
-            ["-r", "--raw", "-P", "{ stream.capture.sink=true }", "--format=s16", "--rate=48000", "--channels=2", "-"],
-            { stdio: ["ignore", "pipe", "pipe"] }
-          );
-          rtmpPwAudioProc = pw;
-          pw.stdout.pipe(ff.stdio[3]);
-          pw.stdout.on("error", () => {});
-          pw.stderr.on("error", () => {});
-          pw.on("error", (err) => pushRtmpLog(`[Audio] pw-cat error: ${err.message}`));
-        }
-
-        updateRtmpState({
-          streaming: true,
-          mode: isLocal ? "local" : "rtmp",
-          startedAt: Date.now(),
-          fps: 0,
-          bitrate: `${bitrate}k`,
-          lastRecordFile: isLocal ? outputTarget : rtmpState.lastRecordFile,
-          message: isLocal ? `Merekam tes lokal: ${path.basename(outputTarget)}` : "ON AIR — Live ke RTMP!"
-        });
-
-        let loggedConnected = false;
-        ff.stderr.on("data", (chunk) => {
-          const text = chunk.toString();
-          const fpsM = text.match(/fps=\s*([\d.]+)/);
-          const brM = text.match(/bitrate=\s*([^\s]+)/);
-          if (fpsM || brM) {
-            if (!loggedConnected) {
-              loggedConnected = true;
-              pushRtmpLog(`[OK] Stream aktif terkirim (${isLocal ? "file lokal" : rtmpUrl})`);
-            }
-            updateRtmpState({
-              fps: fpsM ? Math.round(Number(fpsM[1])) : rtmpState.fps,
-              bitrate: brM ? brM[1] : rtmpState.bitrate
-            });
-            return;
-          }
-          for (const line of text.split(/\r?\n/)) {
-            if (/Output #0|error|failed|refused|denied|invalid|rtmp|broken|connection|warning|closing|eof/i.test(line)) {
-              pushRtmpLog(line);
-            }
-          }
-        });
-
-        ff.on("error", (err) => {
-          pushRtmpLog(`[ERROR] FFmpeg gagal jalan: ${err.message}`);
-          stopRtmpStream(`FFmpeg error: ${err.message}`);
-        });
-
-        ff.on("exit", (code) => {
-          pushRtmpLog(`FFmpeg selesai (exit code: ${code ?? 0})`);
-          if (rtmpFfmpegProc === ff) {
-            rtmpFfmpegProc = null;
-            stopRtmpStream(
-              isLocal
-                ? `Rekaman tes tersimpan: ${path.basename(outputTarget)}`
-                : code === 0 || code === null
-                  ? "Siaran LIVE selesai"
-                  : `Siaran terhenti (code ${code}) — cek URL/Stream Key`
-            );
-          }
-        });
-      } catch (err) {
-        pushRtmpLog(`[ERROR] Start stream gagal: ${err.message}`);
-      }
-      return;
-    }
-
-    if (isBinary && rtmpFfmpegProc && rtmpFfmpegProc.stdin && !rtmpFfmpegProc.stdin.destroyed) {
-      try {
-        rtmpFfmpegProc.stdin.write(data);
-      } catch (_e) {}
-    }
-  });
-
-  ws.on("close", () => {
-    if (activeRtmpWs === ws) {
-      stopRtmpStream(rtmpState.mode === "local" ? `Rekaman tes selesai (${path.basename(rtmpState.lastRecordFile || "")})` : "Siaran LIVE dihentikan");
-    }
-  });
-});
-
 // ======================== WEBSOCKET ROUTER ========================
 wss.on("connection", (ws) => {
   ws.send(
@@ -1394,8 +1122,6 @@ wss.on("connection", (ws) => {
         status: connectionState,
         scrcpy: scrcpyState,
         scrcpyLogs,
-        rtmp: rtmpState,
-        rtmpLogs,
         lastWifiIp: readLastWifiIp(),
         presets: Object.entries(SCRCPY_PRESETS).map(([key, val]) => ({
           key,
@@ -1554,22 +1280,17 @@ wss.on("connection", (ws) => {
         case "open_dashboard_chrome":
           openUrlInBrowser(`http://localhost:${PORT}`, false);
           break;
-        case "rtmp_stop":
-          stopRtmpStream("Siaran dihentikan dari dashboard");
-          break;
       }
     } catch (_err) {}
   });
 });
 
-// Cleanup scrcpy & FFmpeg saat server ditutup
+// Cleanup scrcpy saat server ditutup
 process.on("SIGINT", () => {
-  stopRtmpStream();
   stopScrcpy();
   process.exit(0);
 });
 process.on("SIGTERM", () => {
-  stopRtmpStream();
   stopScrcpy();
   process.exit(0);
 });

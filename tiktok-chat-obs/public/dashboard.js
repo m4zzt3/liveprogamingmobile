@@ -268,6 +268,12 @@
       camBox: { ...DEFAULT_CAM_BOX, ...(cfg.camBox || {}) },
       chatBox: { ...DEFAULT_CHAT_BOX, ...(cfg.chatBox || {}) },
       elements: Array.isArray(cfg.elements) ? cfg.elements : [],
+      soundboard: {
+        masterVolume: 80,
+        previewInDashboard: false,
+        items: [],
+        ...(cfg.soundboard || {})
+      },
       widgets: { ...(cfg.widgets || {}) }
     };
     if (cfg.username && !usernameInput.value) {
@@ -281,6 +287,9 @@
     renderElementList();
     if (typeof applyWidgetsConfigToForm === "function") {
       applyWidgetsConfigToForm(currentConfig.widgets);
+    }
+    if (typeof applySoundboardConfig === "function") {
+      applySoundboardConfig(currentConfig.soundboard);
     }
 
     themeSelect.value = cfg.theme || "gaming-neon";
@@ -465,6 +474,7 @@
     document.getElementById("scrcpyTab")?.classList.toggle("active", target === "scrcpy");
     document.getElementById("previewTab")?.classList.toggle("active", target === "preview");
     document.getElementById("overlaysTab")?.classList.toggle("active", target === "overlays");
+    document.getElementById("soundTab")?.classList.toggle("active", target === "sound");
     document.getElementById("feedTab")?.classList.toggle("active", target === "feed");
   }
 
@@ -1938,6 +1948,276 @@
   document.getElementById("testFollowGoalBtn")?.addEventListener("click", () => sendWS({ type: "test_follow_goal" }));
   document.getElementById("resetFollowersBtn")?.addEventListener("click", () => sendWS({ type: "reset_followers" }));
 
+  // ==================== SOUNDBOARD (PLAYER OBS /overlay/sound) ====================
+  const urlSoundInput = document.getElementById("urlSoundInput");
+  const stopAllSoundsBtn = document.getElementById("stopAllSoundsBtn");
+  const addSoundBtn = document.getElementById("addSoundBtn");
+  const soundFileInput = document.getElementById("soundFileInput");
+  const soundMasterVol = document.getElementById("soundMasterVol");
+  const soundMasterVolVal = document.getElementById("soundMasterVolVal");
+  const soundPreviewToggle = document.getElementById("soundPreviewToggle");
+  const soundUploadStatus = document.getElementById("soundUploadStatus");
+  const soundGrid = document.getElementById("soundGrid");
+  const soundEditor = document.getElementById("soundEditor");
+  const soundEditorTitle = document.getElementById("soundEditorTitle");
+  const closeSoundEditorBtn = document.getElementById("closeSoundEditorBtn");
+  const sndLabel = document.getElementById("sndLabel");
+  const sndEmoji = document.getElementById("sndEmoji");
+  const sndColor = document.getElementById("sndColor");
+  const sndVolume = document.getElementById("sndVolume");
+  const sndVolumeVal = document.getElementById("sndVolumeVal");
+  const sndTrigger = document.getElementById("sndTrigger");
+  const sndKeyword = document.getElementById("sndKeyword");
+  const sndCooldown = document.getElementById("sndCooldown");
+  const sndTestBtn = document.getElementById("sndTestBtn");
+  const sndDeleteBtn = document.getElementById("sndDeleteBtn");
+
+  if (urlSoundInput) urlSoundInput.value = `${window.location.origin}/overlay/sound`;
+
+  const SOUND_PALETTE = ["#148391", "#e11d48", "#7c3aed", "#d97706", "#059669", "#2563eb"];
+  const TRIGGER_BADGE = {
+    gift: "🎁 Gift",
+    follow: "⭐ Follow",
+    join: "👋 Join",
+    chat: "💬 Chat"
+  };
+  let editingSoundId = null;
+  const localPreviewAudios = new Set();
+
+  function getSoundboardState() {
+    return {
+      masterVolume: 80,
+      previewInDashboard: false,
+      items: [],
+      ...(currentConfig.soundboard || {})
+    };
+  }
+
+  function pushSoundboardPatch(patch) {
+    const next = { ...getSoundboardState(), ...patch };
+    currentConfig.soundboard = next;
+    pushConfigPatch({ soundboard: next });
+    renderSoundboardGrid();
+  }
+
+  function renderSoundboardGrid() {
+    if (!soundGrid) return;
+    const sb = getSoundboardState();
+    const items = Array.isArray(sb.items) ? sb.items : [];
+    soundGrid.innerHTML = "";
+
+    if (!items.length) {
+      soundGrid.innerHTML =
+        '<div class="sound-empty">Belum ada tombol suara. Klik <b>+ Upload Suara</b> untuk menambahkan file MP3, WAV, OGG, atau M4A.</div>';
+      return;
+    }
+
+    for (const item of items) {
+      const pad = document.createElement("div");
+      pad.className = `sound-pad ${editingSoundId === item.id ? "editing" : ""}`;
+      pad.dataset.soundId = item.id;
+      pad.style.setProperty("--pad-color", item.color || "#148391");
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "sound-pad-edit";
+      editBtn.title = "Edit tombol suara";
+      editBtn.textContent = "✎";
+      editBtn.onclick = (e) => {
+        e.stopPropagation();
+        openSoundEditor(item.id);
+      };
+
+      const emojiEl = document.createElement("div");
+      emojiEl.className = "sound-pad-emoji";
+      emojiEl.textContent = item.emoji || "🔊";
+
+      const labelEl = document.createElement("div");
+      labelEl.className = "sound-pad-label";
+      labelEl.textContent = item.label || "Sound";
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "sound-pad-meta";
+      const trigText = TRIGGER_BADGE[item.trigger]
+        ? `${TRIGGER_BADGE[item.trigger]}${item.keyword ? `: ${item.keyword}` : ""}`
+        : `Vol ${item.volume ?? 100}%`;
+      metaEl.textContent = trigText;
+
+      pad.appendChild(editBtn);
+      pad.appendChild(emojiEl);
+      pad.appendChild(labelEl);
+      pad.appendChild(metaEl);
+
+      pad.onclick = () => {
+        sendWS({ type: "play_sound", id: item.id });
+      };
+
+      soundGrid.appendChild(pad);
+    }
+  }
+
+  function applySoundboardConfig(sb = {}) {
+    if (soundMasterVol && document.activeElement !== soundMasterVol) {
+      soundMasterVol.value = String(sb.masterVolume ?? 80);
+    }
+    if (soundMasterVolVal) soundMasterVolVal.textContent = `${sb.masterVolume ?? 80}%`;
+    if (soundPreviewToggle) soundPreviewToggle.checked = Boolean(sb.previewInDashboard);
+    renderSoundboardGrid();
+
+    if (editingSoundId) {
+      const exists = (sb.items || []).some((x) => x.id === editingSoundId);
+      if (!exists) {
+        editingSoundId = null;
+        soundEditor?.classList.add("hidden");
+      }
+    }
+  }
+
+  function openSoundEditor(id) {
+    const item = (getSoundboardState().items || []).find((x) => x.id === id);
+    if (!item || !soundEditor) return;
+    editingSoundId = id;
+    soundEditorTitle.textContent = `Edit: ${item.label || "Sound"}`;
+    sndLabel.value = item.label || "";
+    sndEmoji.value = item.emoji || "🔊";
+    sndColor.value = item.color || "#148391";
+    sndVolume.value = String(item.volume ?? 100);
+    sndVolumeVal.textContent = `${item.volume ?? 100}%`;
+    sndTrigger.value = item.trigger || "none";
+    sndKeyword.value = item.keyword || "";
+    sndCooldown.value = String(item.cooldown ?? 3);
+    soundEditor.classList.remove("hidden");
+    renderSoundboardGrid();
+  }
+
+  function updateEditingSound(patch) {
+    if (!editingSoundId) return;
+    const sb = getSoundboardState();
+    const items = (sb.items || []).map((it) => (it.id === editingSoundId ? { ...it, ...patch } : it));
+    pushSoundboardPatch({ items });
+  }
+
+  function handleSoundPlayEvent(data) {
+    if (!data) return;
+    const pad = soundGrid?.querySelector(`.sound-pad[data-sound-id="${CSS.escape(String(data.id || ""))}"]`);
+    if (pad) {
+      pad.classList.remove("playing");
+      void pad.offsetWidth;
+      pad.classList.add("playing");
+      setTimeout(() => pad.classList.remove("playing"), 650);
+    }
+    if (getSoundboardState().previewInDashboard && data.url) {
+      try {
+        const audio = new Audio(data.url);
+        audio.volume = Math.max(0, Math.min(1, Number(data.volume ?? 0.8)));
+        localPreviewAudios.add(audio);
+        audio.addEventListener("ended", () => localPreviewAudios.delete(audio));
+        audio.addEventListener("error", () => localPreviewAudios.delete(audio));
+        audio.play().catch(() => localPreviewAudios.delete(audio));
+      } catch (_e) {}
+    }
+  }
+
+  function stopLocalPreviewAudios() {
+    localPreviewAudios.forEach((a) => {
+      try { a.pause(); a.currentTime = 0; } catch (_e) {}
+    });
+    localPreviewAudios.clear();
+  }
+
+  addSoundBtn?.addEventListener("click", () => soundFileInput?.click());
+
+  soundFileInput?.addEventListener("change", async () => {
+    const files = Array.from(soundFileInput.files || []);
+    if (!files.length) return;
+    soundUploadStatus.textContent = `Mengunggah ${files.length} file suara...`;
+    soundUploadStatus.classList.remove("hidden");
+
+    const sb = getSoundboardState();
+    const nextItems = [...(sb.items || [])];
+    let uploaded = 0;
+    let lastErr = "";
+
+    for (const file of files) {
+      try {
+        const res = await fetch("/api/sounds/upload", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "X-File-Name": encodeURIComponent(file.name)
+          },
+          body: file
+        });
+        const j = await res.json();
+        if (!res.ok || !j.ok) throw new Error(j.error || "Upload gagal");
+        const color = SOUND_PALETTE[nextItems.length % SOUND_PALETTE.length];
+        nextItems.push({
+          id: `snd_${Date.now()}_${uploaded}`,
+          label: j.label || file.name.replace(/\.[^.]+$/, "").slice(0, 40),
+          file: j.file,
+          volume: 100,
+          color,
+          emoji: "🔊",
+          trigger: "none",
+          keyword: "",
+          cooldown: 3
+        });
+        uploaded++;
+      } catch (err) {
+        lastErr = err.message;
+      }
+    }
+
+    soundFileInput.value = "";
+    if (uploaded > 0) {
+      pushSoundboardPatch({ items: nextItems });
+      soundUploadStatus.textContent = `Berhasil menambahkan ${uploaded} suara.${lastErr ? ` (${lastErr})` : ""}`;
+    } else {
+      soundUploadStatus.textContent = `Gagal upload: ${lastErr || "Format tidak didukung"}`;
+    }
+    setTimeout(() => soundUploadStatus.classList.add("hidden"), 3500);
+  });
+
+  soundMasterVol?.addEventListener("input", () => {
+    soundMasterVolVal.textContent = `${soundMasterVol.value}%`;
+  });
+  soundMasterVol?.addEventListener("change", () => {
+    pushSoundboardPatch({ masterVolume: Number(soundMasterVol.value) || 0 });
+  });
+  soundPreviewToggle?.addEventListener("change", () => {
+    pushSoundboardPatch({ previewInDashboard: soundPreviewToggle.checked });
+  });
+  stopAllSoundsBtn?.addEventListener("click", () => {
+    stopLocalPreviewAudios();
+    sendWS({ type: "stop_sounds" });
+  });
+
+  closeSoundEditorBtn?.addEventListener("click", () => {
+    editingSoundId = null;
+    soundEditor?.classList.add("hidden");
+    renderSoundboardGrid();
+  });
+  sndLabel?.addEventListener("change", () => updateEditingSound({ label: sndLabel.value.trim() || "Sound" }));
+  sndEmoji?.addEventListener("change", () => updateEditingSound({ emoji: sndEmoji.value.trim() || "🔊" }));
+  sndColor?.addEventListener("input", () => updateEditingSound({ color: sndColor.value }));
+  sndVolume?.addEventListener("input", () => {
+    sndVolumeVal.textContent = `${sndVolume.value}%`;
+  });
+  sndVolume?.addEventListener("change", () => updateEditingSound({ volume: Number(sndVolume.value) || 0 }));
+  sndTrigger?.addEventListener("change", () => updateEditingSound({ trigger: sndTrigger.value }));
+  sndKeyword?.addEventListener("change", () => updateEditingSound({ keyword: sndKeyword.value.trim() }));
+  sndCooldown?.addEventListener("change", () => updateEditingSound({ cooldown: Number(sndCooldown.value) || 0 }));
+  sndTestBtn?.addEventListener("click", () => {
+    if (editingSoundId) sendWS({ type: "play_sound", id: editingSoundId });
+  });
+  sndDeleteBtn?.addEventListener("click", () => {
+    if (!editingSoundId) return;
+    const id = editingSoundId;
+    editingSoundId = null;
+    soundEditor?.classList.add("hidden");
+    sendWS({ type: "delete_sound", id });
+  });
+
   // WebSocket
   function connectWS() {
     if (reconnectTimer) {
@@ -1991,6 +2271,10 @@
           if (msg.data.followCurrent !== undefined && wFollowCurrent && document.activeElement !== wFollowCurrent) {
             wFollowCurrent.value = msg.data.followCurrent;
           }
+        } else if (msg.event === "sound_play") {
+          handleSoundPlayEvent(msg.data);
+        } else if (msg.event === "sound_stop") {
+          stopLocalPreviewAudios();
         } else if (msg.event === "config") {
           applyConfigToForm(msg.data || {});
         } else if (msg.event === "pin") {

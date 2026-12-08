@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OBS Soundboard Player — LivePro</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, sans-serif;
+    }
+    /* Panel info hanya muncul jika dibuka di browser biasa (bukan di OBS) */
+    .unlock {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 10, 18, 0.88);
+      color: #fff;
+      text-align: center;
+      cursor: pointer;
+      padding: 20px;
+    }
+    .unlock.show { display: flex; }
+    .unlock-card {
+      max-width: 360px;
+      padding: 20px 22px;
+      border-radius: 16px;
+      background: rgba(20, 30, 46, 0.95);
+      border: 1px solid rgba(0, 242, 234, 0.4);
+    }
+    .unlock-card b { color: #00f2ea; }
+    .unlock-card p { font-size: 13px; line-height: 1.55; color: #cbd5e1; margin: 8px 0 0; }
+    .now-playing {
+      position: fixed;
+      left: 10px;
+      bottom: 10px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(10, 14, 24, 0.82);
+      border: 1px solid rgba(0, 242, 234, 0.5);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+    }
+    .now-playing.show { opacity: 1; transform: translateY(0); }
+    body.obs .now-playing { display: none; }
+  </style>
+</head>
+<body>
+  <div id="unlock" class="unlock">
+    <div class="unlock-card">
+      <div>🔊 <b>Soundboard Player</b></div>
+      <p>Halaman ini untuk <b>OBS Browser Source</b>. Di browser biasa, klik sekali di sini agar suara diizinkan diputar.</p>
+    </div>
+  </div>
+  <div id="nowPlaying" class="now-playing"></div>
+
+  <script>
+    (() => {
+      const isObs = typeof window.obsstudio !== "undefined";
+      const unlockEl = document.getElementById("unlock");
+      const nowPlayingEl = document.getElementById("nowPlaying");
+      const active = new Set();
+      let unlocked = isObs;
+      let npTimer = null;
+
+      if (isObs) document.body.classList.add("obs");
+
+      function showUnlockIfNeeded() {
+        if (!unlocked) unlockEl.classList.add("show");
+      }
+
+      unlockEl.addEventListener("click", () => {
+        unlocked = true;
+        unlockEl.classList.remove("show");
+        // Putar audio kosong singkat untuk membuka izin autoplay browser
+        try {
+          const a = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=");
+          a.play().catch(() => {});
+        } catch (_e) {}
+      });
+
+      function play(data) {
+        if (!data || !data.url) return;
+        const audio = new Audio(data.url);
+        audio.volume = Math.max(0, Math.min(1, Number(data.volume ?? 1)));
+        active.add(audio);
+        audio.addEventListener("ended", () => active.delete(audio));
+        audio.addEventListener("error", () => active.delete(audio));
+        audio.play().then(() => {
+          unlocked = true;
+          unlockEl.classList.remove("show");
+        }).catch(() => {
+          active.delete(audio);
+          showUnlockIfNeeded();
+        });
+
+        if (!isObs) {
+          nowPlayingEl.textContent = `▶ ${data.label || "Sound"}`;
+          nowPlayingEl.classList.add("show");
+          clearTimeout(npTimer);
+          npTimer = setTimeout(() => nowPlayingEl.classList.remove("show"), 1800);
+        }
+      }
+
+      function stopAll() {
+        active.forEach((a) => {
+          try { a.pause(); a.currentTime = 0; } catch (_e) {}
+        });
+        active.clear();
+      }
+
+      function connectWS() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}`);
+        ws.onmessage = (e) => {
+          try {
+            const msg = JSON.parse(e.data);
+            if (msg.event === "sound_play") play(msg.data);
+            else if (msg.event === "sound_stop") stopAll();
+          } catch (_e) {}
+        };
+        ws.onclose = () => setTimeout(connectWS, 2000);
+      }
+
+      if (!isObs && new URLSearchParams(location.search).get("embed") !== "1") {
+        setTimeout(showUnlockIfNeeded, 400);
+      }
+      connectWS();
+    })();
+  </script>
+</body>
+</html>

@@ -49,6 +49,17 @@
             <span>Kontrol HP</span>
           </button>
 
+          <button type="button" class="nav-item tab-btn" data-tab="sound" data-title="Soundboard (Masuk ke OBS)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+            </span>
+            <span>Soundboard</span>
+          </button>
+
           <button type="button" class="nav-item tab-btn" data-tab="feed" data-title="Daftar Chat & Pin">
             <span class="nav-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -526,6 +537,109 @@
                   <strong>Log scrcpy / ADB</strong>
                 </div>
                 <pre id="scrcpyLogBox" class="log-box">Siap menjalankan scrcpy...</pre>
+              </div>
+            </section>
+
+            <!-- TAB SOUNDBOARD -->
+            <section id="soundTab" class="glass-card tab-pane">
+              <div class="card-head-row">
+                <div>
+                  <h2 class="card-title">Soundboard → OBS</h2>
+                  <p class="muted-note">Klik tombol untuk memutar suara langsung di OBS (lewat Browser Source <b>/overlay/sound</b>)</p>
+                </div>
+                <button type="button" id="stopAllSoundsBtn" class="btn btn-mini btn-soft-danger">■ Stop Semua</button>
+              </div>
+
+              <div class="subcard widget-admin-card">
+                <div class="subcard-head">
+                  <strong>1. Pasang Player di OBS (sekali saja)</strong>
+                </div>
+                <div class="widget-url-row">
+                  <input id="urlSoundInput" type="text" readonly />
+                  <button type="button" class="btn btn-mini btn-teal copy-widget-btn" data-copy="urlSoundInput">Salin URL OBS</button>
+                  <a href="/overlay/sound" target="_blank" class="btn btn-mini">Buka</a>
+                </div>
+                <span class="muted-note">OBS → Sources → <b>+</b> → <b>Browser</b> → tempel URL → ukuran bebas (mis. 100 × 100) → centang <b>"Control audio via OBS"</b> agar suara masuk ke mixer OBS.</span>
+              </div>
+
+              <div class="subcard">
+                <div class="subcard-head">
+                  <strong>2. Tombol Suara</strong>
+                  <div class="btn-row">
+                    <button type="button" id="addSoundBtn" class="btn btn-mini btn-teal">+ Upload Suara</button>
+                    <input type="file" id="soundFileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple class="hidden" />
+                  </div>
+                </div>
+
+                <div class="setting-grid-2">
+                  <div class="setting-group">
+                    <div class="label-between">
+                      <label for="soundMasterVol">Volume Master</label>
+                      <span id="soundMasterVolVal">80%</span>
+                    </div>
+                    <input id="soundMasterVol" type="range" min="0" max="100" step="1" value="80" />
+                  </div>
+                  <label class="toggle-row" style="align-self:end">
+                    <span>Dengarkan juga di dashboard</span>
+                    <input id="soundPreviewToggle" type="checkbox" />
+                  </label>
+                </div>
+
+                <div id="soundUploadStatus" class="muted-note hidden"></div>
+                <div id="soundGrid" class="sound-grid"></div>
+              </div>
+
+              <!-- Editor Tombol Suara -->
+              <div id="soundEditor" class="subcard sound-editor hidden">
+                <div class="subcard-head">
+                  <strong id="soundEditorTitle">Edit Tombol</strong>
+                  <button type="button" id="closeSoundEditorBtn" class="link-btn">Tutup</button>
+                </div>
+                <div class="setting-grid-3">
+                  <div class="setting-group">
+                    <label for="sndLabel">Nama</label>
+                    <input id="sndLabel" type="text" maxlength="40" />
+                  </div>
+                  <div class="setting-group">
+                    <label for="sndEmoji">Emoji</label>
+                    <input id="sndEmoji" type="text" maxlength="4" />
+                  </div>
+                  <div class="setting-group">
+                    <label for="sndColor">Warna</label>
+                    <input id="sndColor" type="color" value="#148391" />
+                  </div>
+                </div>
+                <div class="setting-group">
+                  <div class="label-between">
+                    <label for="sndVolume">Volume Tombol</label>
+                    <span id="sndVolumeVal">100%</span>
+                  </div>
+                  <input id="sndVolume" type="range" min="0" max="100" step="1" value="100" />
+                </div>
+                <div class="setting-grid-3">
+                  <div class="setting-group">
+                    <label for="sndTrigger">Bunyi Otomatis</label>
+                    <select id="sndTrigger">
+                      <option value="none">Manual saja</option>
+                      <option value="gift">Saat ada Gift</option>
+                      <option value="follow">Saat ada Follow</option>
+                      <option value="join">Saat Penonton Masuk</option>
+                      <option value="chat">Saat Chat berisi kata</option>
+                    </select>
+                  </div>
+                  <div class="setting-group">
+                    <label for="sndKeyword" id="sndKeywordLabel">Kata Kunci</label>
+                    <input id="sndKeyword" type="text" maxlength="40" placeholder="mis. Rose / !wow" />
+                  </div>
+                  <div class="setting-group">
+                    <label for="sndCooldown">Jeda (detik)</label>
+                    <input id="sndCooldown" type="number" min="0" max="120" value="3" />
+                  </div>
+                </div>
+                <div class="btn-row">
+                  <button type="button" id="sndTestBtn" class="btn btn-mini btn-teal">▶ Tes di OBS</button>
+                  <button type="button" id="sndDeleteBtn" class="btn btn-mini btn-soft-danger">🗑 Hapus Tombol</button>
+                </div>
               </div>
             </section>
 

@@ -16,6 +16,7 @@ const PORT = Number(process.env.PORT) || 3131;
 const CONFIG_PATH = path.join(__dirname, "config.json");
 const LAST_IP_PATH = path.join(__dirname, "..", "last_wifi.txt");
 const PUBLIC_DIR = path.join(__dirname, "public");
+const SOUNDS_DIR = path.join(__dirname, "sounds");
 
 // Pastikan binary Homebrew (Apple Silicon & Intel) terdeteksi saat dijalankan di macOS
 if (process.platform === "darwin") {
@@ -81,6 +82,12 @@ const DEFAULT_CONFIG = {
   },
   // Elemen custom di atas Canvas (Teks, Link Overlay URL, Gambar/Logo)
   elements: [],
+  // Soundboard (diputar di OBS lewat Browser Source /overlay/sound)
+  soundboard: {
+    masterVolume: 80,
+    previewInDashboard: false,
+    items: []
+  },
   // Pengaturan Overlay Widgets OBS (/overlay/likes, /overlay/followers, /overlay/stats)
   widgets: {
     likeTitle: "TOTAL LIKE",
@@ -190,6 +197,11 @@ function loadConfig() {
         camBox: { ...DEFAULT_CONFIG.camBox, ...(raw.camBox || {}) },
         chatBox: { ...DEFAULT_CONFIG.chatBox, ...(raw.chatBox || {}) },
         elements: Array.isArray(raw.elements) ? raw.elements : [],
+        soundboard: {
+          ...DEFAULT_CONFIG.soundboard,
+          ...(raw.soundboard || {}),
+          items: Array.isArray(raw.soundboard?.items) ? raw.soundboard.items : []
+        },
         widgets: { ...DEFAULT_CONFIG.widgets, ...(raw.widgets || {}) }
       };
     }
@@ -202,6 +214,7 @@ function loadConfig() {
     camBox: { ...DEFAULT_CONFIG.camBox },
     chatBox: { ...DEFAULT_CONFIG.chatBox },
     elements: [],
+    soundboard: { ...DEFAULT_CONFIG.soundboard, items: [] },
     widgets: { ...DEFAULT_CONFIG.widgets }
   };
 }
@@ -260,6 +273,35 @@ app.get("/overlay/stats", (_req, res) => {
 
 app.get("/stage", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "stage.html"));
+});
+
+// ======================== SOUNDBOARD ========================
+app.get("/overlay/sound", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "overlay-sound.html"));
+});
+
+fs.mkdirSync(SOUNDS_DIR, { recursive: true });
+app.use("/sounds", express.static(SOUNDS_DIR, { maxAge: "1h" }));
+
+const ALLOWED_SOUND_EXT = [".mp3", ".wav", ".ogg", ".m4a", ".aac", ".webm"];
+
+app.post("/api/sounds/upload", express.raw({ type: () => true, limit: "15mb" }), (req, res) => {
+  try {
+    const rawName = decodeURIComponent(String(req.headers["x-file-name"] || "sound.mp3"));
+    const ext = path.extname(rawName).toLowerCase();
+    if (!ALLOWED_SOUND_EXT.includes(ext)) {
+      return res.status(400).json({ error: `Format tidak didukung (${ext || "tanpa ekstensi"}). Pakai mp3/wav/ogg/m4a.` });
+    }
+    if (!req.body || !req.body.length) {
+      return res.status(400).json({ error: "File kosong" });
+    }
+    const base = path.basename(rawName, ext).replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 40) || "sound";
+    const fileName = `${base}_${Date.now()}${ext}`;
+    fs.writeFileSync(path.join(SOUNDS_DIR, fileName), req.body);
+    res.json({ ok: true, file: fileName, label: path.basename(rawName, ext).slice(0, 40) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.get("/api/status", (_req, res) => {
@@ -594,12 +636,56 @@ function openStageAppWindow() {
 }
 
 // ======================== TIKTOK LIVE ========================
+const soundCooldowns = new Map();
+
+function playSoundItem(item, reason = "manual") {
+  if (!item || !item.file) return false;
+  const now = Date.now();
+  if (reason !== "manual") {
+    const last = soundCooldowns.get(item.id) || 0;
+    if (now - last < (Number(item.cooldown) || 3) * 1000) return false;
+  }
+  soundCooldowns.set(item.id, now);
+  const master = Number(appConfig.soundboard?.masterVolume ?? 80) / 100;
+  const vol = Math.max(0, Math.min(1, (Number(item.volume ?? 100) / 100) * master));
+  broadcast({
+    event: "sound_play",
+    data: {
+      id: item.id,
+      label: item.label,
+      url: `/sounds/${encodeURIComponent(item.file)}`,
+      volume: Number(vol.toFixed(3)),
+      reason
+    }
+  });
+  return true;
+}
+
+function triggerSoundsForEvent(evt) {
+  const items = appConfig.soundboard?.items || [];
+  if (!items.length) return;
+  const d = evt.data || {};
+  for (const item of items) {
+    const t = item.trigger || "none";
+    if (t === "none") continue;
+    if (t === "follow" && evt.event === "follow") playSoundItem(item, "follow");
+    else if (t === "gift" && evt.event === "gift") {
+      const kw = String(item.keyword || "").trim().toLowerCase();
+      if (!kw || String(d.giftName || "").toLowerCase().includes(kw)) playSoundItem(item, "gift");
+    } else if (t === "chat" && evt.event === "chat") {
+      const kw = String(item.keyword || "").trim().toLowerCase();
+      if (kw && String(d.comment || "").toLowerCase().includes(kw)) playSoundItem(item, "chat");
+    } else if (t === "join" && evt.event === "member") playSoundItem(item, "join");
+  }
+}
+
 function pushEvent(evt) {
   const enriched = {
     id: `evt_${Date.now()}_${eventSeq++}`,
     timestamp: Date.now(),
     ...evt
   };
+  try { triggerSoundsForEvent(enriched); } catch (_e) {}
   if (["chat", "gift", "follow", "member"].includes(evt.event)) {
     recentEvents.push(enriched);
     if (recentEvents.length > 40) {
@@ -1087,6 +1173,28 @@ function sanitizeConfig(patch) {
       .filter(Boolean);
   }
 
+  if (patch.soundboard && typeof patch.soundboard === "object") {
+    const sb = patch.soundboard;
+    const cur = next.soundboard || { ...DEFAULT_CONFIG.soundboard, items: [] };
+    next.soundboard = {
+      masterVolume: sb.masterVolume !== undefined ? clamp(sb.masterVolume, 0, 100, 80) : cur.masterVolume ?? 80,
+      previewInDashboard: typeof sb.previewInDashboard === "boolean" ? sb.previewInDashboard : Boolean(cur.previewInDashboard),
+      items: Array.isArray(sb.items)
+        ? sb.items.slice(0, 48).map((it, idx) => ({
+            id: typeof it.id === "string" && it.id ? it.id.slice(0, 40) : `snd_${Date.now()}_${idx}`,
+            label: String(it.label || "Sound").slice(0, 40),
+            file: path.basename(String(it.file || "")).slice(0, 120),
+            volume: clamp(it.volume, 0, 100, 100),
+            color: typeof it.color === "string" && /^#[0-9a-fA-F]{6}$/.test(it.color) ? it.color : "#148391",
+            emoji: String(it.emoji || "🔊").slice(0, 4),
+            trigger: ["none", "gift", "follow", "chat", "join"].includes(it.trigger) ? it.trigger : "none",
+            keyword: String(it.keyword || "").slice(0, 40),
+            cooldown: clamp(it.cooldown, 0, 120, 3)
+          })).filter((it) => it.file)
+        : cur.items || []
+    };
+  }
+
   if (patch.widgets && typeof patch.widgets === "object") {
     const w = patch.widgets;
     const validWThemes = ["neon-glass", "tiktok-pill", "minimal"];
@@ -1277,6 +1385,28 @@ wss.on("connection", (ws) => {
         case "open_stage_window":
           openStageAppWindow();
           break;
+        case "play_sound": {
+          const item = (appConfig.soundboard?.items || []).find((x) => x.id === msg.id);
+          if (item) playSoundItem(item, "manual");
+          break;
+        }
+        case "stop_sounds":
+          broadcast({ event: "sound_stop" });
+          break;
+        case "delete_sound": {
+          const items = appConfig.soundboard?.items || [];
+          const item = items.find((x) => x.id === msg.id);
+          if (item) {
+            appConfig.soundboard.items = items.filter((x) => x.id !== msg.id);
+            const stillUsed = appConfig.soundboard.items.some((x) => x.file === item.file);
+            if (!stillUsed) {
+              try { fs.unlinkSync(path.join(SOUNDS_DIR, path.basename(item.file))); } catch (_e) {}
+            }
+            saveConfig(appConfig);
+            broadcast({ event: "config", data: appConfig });
+          }
+          break;
+        }
         case "open_dashboard_chrome":
           openUrlInBrowser(`http://localhost:${PORT}`, false);
           break;

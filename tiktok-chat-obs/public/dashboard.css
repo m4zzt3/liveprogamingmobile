@@ -1925,6 +1925,111 @@ input[type="range"] {
   border-color: rgba(245, 158, 11, 0.5);
 }
 
+/* ================= SOUNDBOARD ================= */
+.sound-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+  gap: 9px;
+}
+
+.sound-empty {
+  grid-column: 1 / -1;
+  padding: 24px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px dashed rgba(18, 38, 47, 0.16);
+}
+
+.sound-pad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 92px;
+  padding: 12px 10px 10px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--pad-color, #148391) 16%, #ffffff), rgba(255, 255, 255, 0.9));
+  border: 1.5px solid color-mix(in srgb, var(--pad-color, #148391) 35%, rgba(18, 38, 47, 0.08));
+  cursor: pointer;
+  text-align: center;
+  user-select: none;
+  transition: transform 0.1s, box-shadow 0.16s, border-color 0.16s;
+}
+
+.sound-pad:hover {
+  transform: translateY(-2px);
+  border-color: var(--pad-color, #148391);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--pad-color, #148391) 22%, transparent);
+}
+
+.sound-pad:active,
+.sound-pad.playing {
+  transform: scale(0.96);
+  border-color: var(--pad-color, #148391);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pad-color, #148391) 34%, transparent);
+}
+
+.sound-pad.editing {
+  box-shadow: 0 0 0 2px var(--teal);
+}
+
+.sound-pad-edit {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid rgba(18, 38, 47, 0.12);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink-soft);
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sound-pad-edit:hover {
+  background: #ffffff;
+  color: var(--teal-dark);
+  border-color: var(--teal);
+}
+
+.sound-pad-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.sound-pad-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sound-pad-meta {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sound-editor {
+  border-color: rgba(20, 131, 145, 0.35);
+}
+
 /* Responsive */
 @media (max-width: 1240px) {
   .glass-backdrop {

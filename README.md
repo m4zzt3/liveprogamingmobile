@@ -50,5 +50,6 @@ Lalu buka browser di **`http://localhost:3131`**.
 2. Masukkan URL dari menu **Overlay OBS**:
    - Chat: `http://localhost:3131/overlay` (`420 × 620`)
    - Total Like: `http://localhost:3131/overlay/likes` (`420 × 150`)
-   - Target Follower: `http://localhost:3131/overlay/followers` (`420 × 185`)
-   - Stats Bar: `http://localhost:3131/overlay/stats` (`480 × 100`)
+   - Target Follower: `http://localhost:3131/overlay/followers` (`420 × 150`)
+   - Stats Bar: `http://localhost:3131/overlay/stats` (`420 × 150`)
+   - Soundboard Player: `http://localhost:3131/overlay/sound` *(centang **Control audio via OBS** agar masuk mixer OBS)*

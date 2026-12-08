@@ -5,6 +5,7 @@ tiktok-chat-obs/node_modules/
 # Rahasia & konfigurasi lokal (jangan upload Stream Key / IP lokal)
 tiktok-chat-obs/config.json
 tiktok-chat-obs/recordings/
+tiktok-chat-obs/sounds/
 last_wifi.txt
 
 # Paket biner Windows berukuran besar (download terpisah)

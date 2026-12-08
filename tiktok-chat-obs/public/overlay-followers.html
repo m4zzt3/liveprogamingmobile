@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OBS Overlay — Target Follower TikTok</title>
+  <link rel="stylesheet" href="/widgets.css" />
+</head>
+<body class="theme-neon-glass">
+  <div class="widget-stage">
+    <div id="followCard" class="widget-card">
+      <div class="w-top-row">
+        <div class="w-left">
+          <div id="followIcon" class="w-icon">⭐</div>
+          <div>
+            <div id="followTitle" class="w-title">TARGET FOLLOWER</div>
+            <div class="w-numbers">
+              <span id="followValue" class="w-main-val">0</span>
+              <span id="followGoalText" class="w-sub-val">/ 50</span>
+            </div>
+          </div>
+        </div>
+        <div id="followPct" class="w-pct-pill">0%</div>
+      </div>
+
+      <div class="goal-bar-wrap">
+        <div id="followBarFill" class="goal-bar-fill"></div>
+      </div>
+    </div>
+
+    <div id="followToast" class="follow-toast hidden"></div>
+  </div>
+
+  <script>
+    (() => {
+      const card = document.getElementById("followCard");
+      const icon = document.getElementById("followIcon");
+      const titleEl = document.getElementById("followTitle");
+      const valueEl = document.getElementById("followValue");
+      const goalTextEl = document.getElementById("followGoalText");
+      const pctEl = document.getElementById("followPct");
+      const barFill = document.getElementById("followBarFill");
+      const toastEl = document.getElementById("followToast");
+
+      let toastTimer = null;
+      let wCfg = {
+        followTitle: "TARGET FOLLOWER",
+        followGoal: 50,
+        followCurrent: 0,
+        followTheme: "neon-glass",
+        followColor: "#00f2ea",
+        followScale: 100,
+        followShowToast: true
+      };
+
+      function render(newFollowerName = "") {
+        document.body.className = `theme-${wCfg.followTheme || "neon-glass"}`;
+        document.documentElement.style.setProperty("--accent", wCfg.followColor || "#00f2ea");
+        document.documentElement.style.setProperty("--scale", String((wCfg.followScale || 100) / 100));
+
+        titleEl.textContent = wCfg.followTitle || "TARGET FOLLOWER";
+        const cur = Number(wCfg.followCurrent || 0);
+        const goal = Math.max(1, Number(wCfg.followGoal || 50));
+        const pct = Math.min(100, Math.round((cur / goal) * 100));
+
+        valueEl.textContent = cur.toLocaleString("id-ID");
+        goalTextEl.textContent = `/ ${goal.toLocaleString("id-ID")}`;
+        pctEl.textContent = `${pct}%`;
+        barFill.style.width = `${pct}%`;
+
+        if (newFollowerName) {
+          icon.classList.remove("pop");
+          void icon.offsetWidth;
+          icon.classList.add("pop");
+
+          const floatEl = document.createElement("div");
+          floatEl.className = "delta-float";
+          floatEl.textContent = "+1 FOLLOWER ✨";
+          card.appendChild(floatEl);
+          setTimeout(() => floatEl.remove(), 1150);
+
+          if (wCfg.followShowToast !== false) {
+            toastEl.textContent = `🎉 Terima kasih ${newFollowerName} sudah follow!`;
+            toastEl.classList.remove("hidden");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 4200);
+          }
+        }
+      }
+
+      function connectWS() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}`);
+        ws.onmessage = (e) => {
+          try {
+            const msg = JSON.parse(e.data);
+            if (msg.event === "init" && msg.data?.config?.widgets) {
+              wCfg = { ...wCfg, ...msg.data.config.widgets };
+              render("");
+            } else if (msg.event === "config" && msg.data?.widgets) {
+              wCfg = { ...wCfg, ...msg.data.widgets };
+              render("");
+            } else if (msg.event === "widget_stats" && msg.data) {
+              if (msg.data.followCurrent !== undefined) {
+                wCfg.followCurrent = msg.data.followCurrent;
+                render(msg.data.lastFollower || "");
+              }
+            }
+          } catch (_e) {}
+        };
+        ws.onclose = () => setTimeout(connectWS, 2000);
+      }
+
+      render("");
+      connectWS();
+    })();
+  </script>
+</body>
+</html>

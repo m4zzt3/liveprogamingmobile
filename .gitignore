@@ -1,0 +1,18 @@
+# Dependencies & runtime data
+node_modules/
+tiktok-chat-obs/node_modules/
+
+# Rahasia & konfigurasi lokal (jangan upload Stream Key / IP lokal)
+tiktok-chat-obs/config.json
+tiktok-chat-obs/recordings/
+last_wifi.txt
+
+# Paket biner Windows berukuran besar (download terpisah)
+Samsung-USB-Driver/
+scrcpy-win64-v5.0.1/
+scrcpy-win64-v5.0.1.zip
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db

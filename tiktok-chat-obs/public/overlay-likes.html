@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OBS Overlay — Total Like TikTok</title>
+  <link rel="stylesheet" href="/widgets.css" />
+</head>
+<body class="theme-neon-glass">
+  <div class="widget-stage">
+    <div id="likeCard" class="widget-card">
+      <div class="w-top-row">
+        <div class="w-left">
+          <div id="likeIcon" class="w-icon">❤️</div>
+          <div>
+            <div id="likeTitle" class="w-title">TOTAL LIKE</div>
+            <div class="w-numbers">
+              <span id="likeValue" class="w-main-val">0</span>
+              <span id="likeGoalText" class="w-sub-val">/ 10.000</span>
+            </div>
+          </div>
+        </div>
+        <div id="likePct" class="w-pct-pill">0%</div>
+      </div>
+
+      <div id="likeBarWrap" class="goal-bar-wrap">
+        <div id="likeBarFill" class="goal-bar-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const card = document.getElementById("likeCard");
+      const icon = document.getElementById("likeIcon");
+      const titleEl = document.getElementById("likeTitle");
+      const valueEl = document.getElementById("likeValue");
+      const goalTextEl = document.getElementById("likeGoalText");
+      const pctEl = document.getElementById("likePct");
+      const barWrap = document.getElementById("likeBarWrap");
+      const barFill = document.getElementById("likeBarFill");
+
+      let wCfg = {
+        likeTitle: "TOTAL LIKE",
+        likeGoal: 10000,
+        likeCurrent: 0,
+        likeTheme: "neon-glass",
+        likeColor: "#ff2a5f",
+        likeScale: 100,
+        likeShowBar: true
+      };
+
+      function render(delta = 0) {
+        document.body.className = `theme-${wCfg.likeTheme || "neon-glass"}`;
+        document.documentElement.style.setProperty("--accent", wCfg.likeColor || "#ff2a5f");
+        document.documentElement.style.setProperty("--scale", String((wCfg.likeScale || 100) / 100));
+
+        titleEl.textContent = wCfg.likeTitle || "TOTAL LIKE";
+        const cur = Number(wCfg.likeCurrent || 0);
+        const goal = Number(wCfg.likeGoal || 0);
+        valueEl.textContent = cur.toLocaleString("id-ID");
+
+        if (goal > 0 && wCfg.likeShowBar !== false) {
+          const pct = Math.min(100, Math.round((cur / goal) * 100));
+          goalTextEl.textContent = `/ ${goal.toLocaleString("id-ID")}`;
+          goalTextEl.classList.remove("hidden");
+          pctEl.textContent = `${pct}%`;
+          pctEl.classList.remove("hidden");
+          barWrap.classList.remove("hidden");
+          barFill.style.width = `${pct}%`;
+        } else {
+          goalTextEl.classList.add("hidden");
+          pctEl.classList.add("hidden");
+          barWrap.classList.add("hidden");
+        }
+
+        if (delta > 0) {
+          icon.classList.remove("pop");
+          void icon.offsetWidth;
+          icon.classList.add("pop");
+
+          const floatEl = document.createElement("div");
+          floatEl.className = "delta-float";
+          floatEl.textContent = `+${delta.toLocaleString("id-ID")} ❤️`;
+          card.appendChild(floatEl);
+          setTimeout(() => floatEl.remove(), 1150);
+        }
+      }
+
+      function connectWS() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}`);
+        ws.onmessage = (e) => {
+          try {
+            const msg = JSON.parse(e.data);
+            if (msg.event === "init" && msg.data?.config?.widgets) {
+              wCfg = { ...wCfg, ...msg.data.config.widgets };
+              render(0);
+            } else if (msg.event === "config" && msg.data?.widgets) {
+              wCfg = { ...wCfg, ...msg.data.widgets };
+              render(0);
+            } else if (msg.event === "widget_stats" && msg.data) {
+              if (msg.data.likeCurrent !== undefined) {
+                wCfg.likeCurrent = msg.data.likeCurrent;
+                render(Number(msg.data.lastLikeDelta || 0));
+              }
+            }
+          } catch (_e) {}
+        };
+        ws.onclose = () => setTimeout(connectWS, 2000);
+      }
+
+      render(0);
+      connectWS();
+    })();
+  </script>
+</body>
+</html>

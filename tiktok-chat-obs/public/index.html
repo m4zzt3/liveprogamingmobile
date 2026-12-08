@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LivePro Studio — scrcpy + TikTok Chat (1 Localhost)</title>
+  <link rel="stylesheet" href="/dashboard.css" />
+</head>
+<body>
+  <div class="glass-backdrop">
+    <div class="studio-frame">
+      <!-- LEFT SIDEBAR (CoachPro Frosted Style) -->
+      <aside class="sidebar">
+        <div class="brand-head">
+          <span class="brand-bold">Live</span><span class="brand-light">Pro</span>
+        </div>
+
+        <nav class="side-nav" aria-label="Navigasi Studio">
+          <button type="button" class="nav-item tab-btn active" data-tab="preview" data-title="Canvas Preview">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="7" height="7" rx="2"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="2"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="2"></rect>
+                <rect x="14" y="14" width="7" height="7" rx="2"></rect>
+              </svg>
+            </span>
+            <span>Canvas Preview</span>
+          </button>
+
+          <button type="button" class="nav-item tab-btn" data-tab="overlays" data-title="Overlay OBS (Like, Follower, Chat)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                <polyline points="2 17 12 22 22 17"></polyline>
+                <polyline points="2 12 12 17 22 12"></polyline>
+              </svg>
+            </span>
+            <span>Overlay OBS</span>
+          </button>
+
+          <button type="button" class="nav-item tab-btn" data-tab="scrcpy" data-title="Kontrol HP (scrcpy)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="7" y="2" width="10" height="20" rx="2.5"></rect>
+                <line x1="11" y1="18" x2="13" y2="18"></line>
+              </svg>
+            </span>
+            <span>Kontrol HP</span>
+          </button>
+
+          <button type="button" class="nav-item tab-btn" data-tab="stream" data-title="Go Live (RTMP Tanpa OBS)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M16.24 7.76a6 6 0 0 1 0 8.49"></path>
+                <path d="M7.76 16.24a6 6 0 0 1 0-8.49"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                <path d="M4.93 19.07a10 10 0 0 1 0-14.14"></path>
+              </svg>
+            </span>
+            <span>Go Live (RTMP)</span>
+            <span id="navLiveBadge" class="nav-live-dot hidden"></span>
+          </button>
+
+          <button type="button" class="nav-item tab-btn" data-tab="feed" data-title="Daftar Chat & Pin">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </span>
+            <span>Chat &amp; Pin</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-divider"></div>
+
+        <div class="sidebar-section-label">AKSI CEPAT</div>
+        <div class="sidebar-quick-list">
+          <button type="button" class="nav-mini-btn" data-test="chat">
+            <span class="dot-soft dot-teal"></span> Simulasi Chat
+          </button>
+          <button type="button" class="nav-mini-btn" data-test="gift">
+            <span class="dot-soft dot-pink"></span> Simulasi Gift
+          </button>
+          <button type="button" class="nav-mini-btn" data-test="follow">
+            <span class="dot-soft dot-purple"></span> Simulasi Follow
+          </button>
+          <button type="button" id="clearChatBtn" class="nav-mini-btn">
+            <span class="dot-soft dot-amber"></span> Bersihkan Chat
+          </button>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="mini-host-pill">
+            <span class="pulse-teal"></span>
+            <span>localhost:3131</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- MAIN CONTENT AREA -->
+      <div class="main-area">
+        <!-- Top Greeting & Status Header -->
+        <header class="main-header">
+          <div>
+            <p class="welcome-kicker">Selamat datang di Live Gaming Studio 👋</p>
+            <h1 id="pageTitle" class="page-title">Canvas Preview</h1>
+          </div>
+
+          <div class="header-right">
+            <div id="rtmpHeaderBadge" class="status-pill status-disconnected hidden">
+              <span class="status-dot"></span>
+              <span id="rtmpHeaderText">ON AIR</span>
+              <span id="rtmpTimerChip" class="pill-tag pill-red">00:00</span>
+              <button id="headerStopLiveBtn" type="button" class="btn btn-mini btn-soft-danger" style="height:24px;padding:0 8px;font-size:11px;">Stop</button>
+            </div>
+
+            <div id="scrcpyStatusBadge" class="status-pill status-disconnected">
+              <span class="status-dot"></span>
+              <span id="scrcpyStatusText">scrcpy: Standby</span>
+              <span id="fpsChip" class="pill-tag hidden">0 FPS</span>
+            </div>
+
+            <div id="statusBadge" class="status-pill status-disconnected">
+              <span class="status-dot"></span>
+              <span id="statusText">TikTok: Offline</span>
+              <span id="viewerChip" class="pill-tag pill-green hidden">0</span>
+            </div>
+          </div>
+        </header>
+
+        <!-- Bento Main Grid -->
+        <div class="bento-grid">
+          <!-- LEFT COLUMN: Connect Bar + Active Tab Card -->
+          <div class="bento-left">
+            <!-- Connect TikTok Glass Card -->
+            <section class="glass-card connect-card">
+              <div class="card-head-row">
+                <h2 class="card-title">Koneksi TikTok LIVE</h2>
+                <span class="card-link-hint">Otomatis sync ke OBS &amp; Stage</span>
+              </div>
+              <form id="connectForm" class="connect-form-row">
+                <div class="input-with-prefix">
+                  <span class="prefix-at">@</span>
+                  <input
+                    id="usernameInput"
+                    type="text"
+                    placeholder="masukkan_username_tiktok"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </div>
+                <button id="connectBtn" type="submit" class="btn btn-teal">Hubungkan</button>
+                <button id="disconnectBtn" type="button" class="btn btn-soft-danger hidden">Putus</button>
+              </form>
+            </section>
+
+            <!-- TAB 1 (DEFAULT): CANVAS PREVIEW -->
+            <section id="previewTab" class="glass-card tab-pane active">
+              <div class="card-head-row">
+                <div class="aspect-switch" role="group" aria-label="Orientasi Canvas">
+                  <button type="button" class="aspect-btn" data-aspect="16:9">Landscape 16:9</button>
+                  <button type="button" class="aspect-btn" data-aspect="9:16">Portrait 9:16</button>
+                  <button type="button" class="aspect-btn active" data-aspect="fill">Penuh</button>
+                </div>
+
+                <div class="canvas-actions">
+                  <button type="button" id="previewPickScrcpyBtn" class="btn btn-mini btn-teal">Tampilkan scrcpy</button>
+                  <button type="button" id="previewSnapBtn" class="btn btn-mini">Snapshot HP</button>
+                  <button type="button" id="previewCamBtn" class="btn btn-mini">Kamera</button>
+                  <button type="button" id="previewEditPosBtn" class="btn btn-mini" title="Sembunyikan/tampilkan kotak seleksi saat live">Mode Bersih</button>
+                  <span id="previewRatioBadge" class="ratio-badge">Penuh</span>
+                </div>
+              </div>
+
+              <div class="preview-viewport">
+                <div id="previewCanvas" class="preview-canvas aspect-fill obs-interactive">
+                  <!-- Magnetic Snap Guides (ala OBS / CapCut) -->
+                  <div id="snapGuideV" class="snap-guide snap-v hidden"></div>
+                  <div id="snapGuideH" class="snap-guide snap-h hidden"></div>
+
+                  <!-- Source 1: Layar HP (scrcpy / Snapshot) — bebas geser & resize ala OBS! -->
+                  <div id="previewVideoLayer" class="obs-source preview-video-layer" data-source-id="video">
+                    <video id="previewScrcpyVideo" class="preview-video fit-contain hidden" autoplay playsinline muted></video>
+                    <img id="previewSnapshotImg" class="preview-video fit-contain hidden" alt="Layar HP" />
+                  </div>
+
+                  <!-- Placeholder cepat sebelum scrcpy dipilih -->
+                  <div id="previewEmptyHint" class="preview-empty-hint">
+                    <button type="button" id="previewCenterPickBtn" class="btn-pick-center">
+                      + Masukkan Layar scrcpy ke Canvas
+                    </button>
+                    <span class="pick-sub">Pilih jendela scrcpy aktif — lalu klik &amp; geser bebas seperti OBS!</span>
+                    <div id="previewErrorBox" class="preview-error-box hidden">
+                      <span id="previewErrorText"></span>
+                      <button type="button" id="openChromeDashBtn" class="btn btn-mini btn-teal">Buka di Google Chrome</button>
+                    </div>
+                  </div>
+
+                  <div class="stage-label" id="previewStageLabel">Canvas Penuh — Klik elemen untuk geser &amp; resize</div>
+
+                  <!-- Source 2: Kamera PiP -->
+                  <div id="previewCamLayer" class="obs-source preview-cam-layer hidden" data-source-id="cam">
+                    <video id="previewCamVideo" autoplay playsinline muted></video>
+                  </div>
+
+                  <!-- Source 3+: Elemen Custom (Teks, Link Overlay URL, Gambar) -->
+                  <div id="customElementsLayer" class="custom-elements-layer"></div>
+
+                  <!-- Source 4: Kotak Chat TikTok -->
+                  <div id="previewChatLayer" class="obs-source preview-chat-layer" data-source-id="chat">
+                    <iframe id="overlayPreviewFrame" src="/overlay" title="Preview Chat Overlay"></iframe>
+                  </div>
+
+                  <!-- OBS 8-Handle Selection Bounding Box -->
+                  <div id="obsSelectionBox" class="obs-selection-box hidden">
+                    <div id="obsSelLabel" class="obs-sel-label">Source</div>
+                    <div class="obs-handle h-nw" data-dir="nw"></div>
+                    <div class="obs-handle h-n" data-dir="n"></div>
+                    <div class="obs-handle h-ne" data-dir="ne"></div>
+                    <div class="obs-handle h-e" data-dir="e"></div>
+                    <div class="obs-handle h-se" data-dir="se"></div>
+                    <div class="obs-handle h-s" data-dir="s"></div>
+                    <div class="obs-handle h-sw" data-dir="sw"></div>
+                    <div class="obs-handle h-w" data-dir="w"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- OBS Quick Transform Bar (muncul saat ada source terpilih) -->
+              <div id="transformBar" class="transform-bar hidden">
+                <span id="transformName" class="transform-name">Terpilih</span>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-mini" data-tf="fit" title="Pas ke seluruh layar (100%x100%)">Pas Layar</button>
+                  <button type="button" class="btn btn-mini" data-tf="centerH" title="Tengahkan Horizontal">Tengah H</button>
+                  <button type="button" class="btn btn-mini" data-tf="centerV" title="Tengahkan Vertikal">Tengah V</button>
+                  <button type="button" class="btn btn-mini" data-tf="up" title="Naikkan Layer">↑ Maju</button>
+                  <button type="button" class="btn btn-mini" data-tf="down" title="Turunkan Layer">↓ Mundur</button>
+                  <button type="button" id="tfLockBtn" class="btn btn-mini" data-tf="lock">🔓 Kunci</button>
+                  <button type="button" class="btn btn-mini" data-tf="deselect">Selesai</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- TAB OVERLAY OBS (TOTAL LIKE, TARGET FOLLOWER, STATS BAR, CHAT) -->
+            <section id="overlaysTab" class="glass-card tab-pane">
+              <div class="card-head-row">
+                <div>
+                  <h2 class="card-title">Koleksi Browser Source Overlay OBS (Transparan)</h2>
+                  <p class="muted-note">Salin URL tiap overlay lalu tambahkan di OBS Studio → Sources → + → Browser</p>
+                </div>
+                <span class="ratio-badge">Sync Otomatis</span>
+              </div>
+
+              <!-- 1. OVERLAY TOTAL LIKE -->
+              <div class="subcard widget-admin-card">
+                <div class="subcard-head">
+                  <strong>❤️ Overlay Total Like (Tap-Tap Layar)</strong>
+                  <div class="btn-row">
+                    <button type="button" id="testLikeBurstBtn" class="btn btn-mini btn-teal">+150 Test Like</button>
+                    <button type="button" id="resetLikesBtn" class="btn btn-mini btn-soft-danger">Reset 0</button>
+                  </div>
+                </div>
+
+                <div class="widget-preview-box">
+                  <iframe src="/overlay/likes" title="Preview Total Like"></iframe>
+                </div>
+
+                <div class="widget-url-row">
+                  <input id="urlLikesInput" type="text" readonly />
+                  <button type="button" class="btn btn-mini btn-teal copy-widget-btn" data-copy="urlLikesInput">Salin URL OBS</button>
+                  <a href="/overlay/likes" target="_blank" class="btn btn-mini">Buka</a>
+                </div>
+                <span class="muted-note">Rekomendasi ukuran OBS Browser Source: <b>Width 420 × Height 150</b></span>
+
+                <div class="setting-grid-3">
+                  <div class="setting-group">
+                    <label for="wLikeTitle">Judul</label>
+                    <input id="wLikeTitle" type="text" value="TOTAL LIKE" />
+                  </div>
+                  <div class="setting-group">
+                    <label for="wLikeCurrent">Like Saat Ini</label>
+                    <input id="wLikeCurrent" type="number" min="0" value="0" />
+                  </div>
+                  <div class="setting-group">
+                    <label for="wLikeGoal">Target Like (0 = tanpa bar)</label>
+                    <input id="wLikeGoal" type="number" min="0" step="500" value="10000" />
+                  </div>
+                </div>
+
+                <div class="setting-grid-3">
+                  <div class="setting-group">
+                    <label for="wLikeTheme">Tema</label>
+                    <select id="wLikeTheme">
+                      <option value="neon-glass">Neon Glass</option>
+                      <option value="tiktok-pill">TikTok Pill</option>
+                      <option value="minimal">Minimal Transparan</option>
+                    </select>
+                  </div>
+                  <div class="setting-group">
+                    <label for="wLikeColor">Warna Aksen</label>
+                    <input id="wLikeColor" type="color" value="#ff2a5f" />
+                  </div>
+                  <div class="setting-group">
+                    <div class="label-between">
+                      <label for="wLikeScale">Skala</label>
+                      <span id="wLikeScaleVal">100%</span>
+                    </div>
+                    <input id="wLikeScale" type="range" min="60" max="180" step="5" value="100" />
+                  </div>
+                </div>
+
+                <label class="toggle-row">
+                  <span>Tampilkan Bar Target Like</span>
+                  <input id="wLikeShowBar" type="checkbox" checked />
+                </label>
+              </div>
+
+              <!-- 2. OVERLAY TARGET FOLLOWER -->
+              <div class="subcard widget-admin-card">
+                <div class="subcard-head">
+                  <strong>⭐ Overlay Target Follower (Follower Goal)</strong>
+                  <div class="btn-row">
+                    <button type="button" id="testFollowGoalBtn" class="btn btn-mini btn-teal">+1 Test Follow</button>
+                    <button type="button" id="resetFollowersBtn" class="btn btn-mini btn-soft-danger">Reset 0</button>
+                  </div>
+                </div>
+
+                <div class="widget-preview-box widget-preview-tall">
+                  <iframe src="/overlay/followers" title="Preview Target Follower"></iframe>
+                </div>
+
+                <div class="widget-url-row">
+                  <input id="urlFollowersInput" type="text" readonly />
+                  <button type="button" class="btn btn-mini btn-teal copy-widget-btn" data-copy="urlFollowersInput">Salin URL OBS</button>
+                  <a href="/overlay/followers" target="_blank" class="btn btn-mini">Buka</a>
+                </div>
+                <span class="muted-note">Rekomendasi ukuran OBS Browser Source: <b>Width 420 × Height 185</b></span>
+
+                <div class="setting-grid-3">
+                  <div class="setting-group">
+                    <label for="wFollowTitle">Judul</label>
+                    <input id="wFollowTitle" type="text" value="TARGET FOLLOWER" />
+                  </div>
+                  <div class="setting-group">
+                    <label for="wFollowCurrent">Angka Saat Ini</label>
+                    <input id="wFollowCurrent" type="number" min="0" value="0" />
+                  </div>
+                  <div class="setting-group">
+                    <label for="wFollowGoal">Target Follower</label>
+                    <input id="wFollowGoal" type="number" min="1" step="5" value="50" />
+                  </div>
+                </div>
+
+                <div class="setting-grid-3">
+                  <div class="setting-group">
+                    <label for="wFollowTheme">Tema</label>
+                    <select id="wFollowTheme">
+                      <option value="neon-glass">Neon Glass</option>
+                      <option value="tiktok-pill">TikTok Pill</option>
+                      <option value="minimal">Minimal Transparan</option>
+                    </select>
+                  </div>
+                  <div class="setting-group">
+                    <label for="wFollowColor">Warna Bar</label>
+                    <input id="wFollowColor" type="color" value="#00f2ea" />
+                  </div>
+                  <div class="setting-group">
+                    <div class="label-between">
+                      <label for="wFollowScale">Skala</label>
+                      <span id="wFollowScaleVal">100%</span>
+                    </div>
+                    <input id="wFollowScale" type="range" min="60" max="180" step="5" value="100" />
+                  </div>
+                </div>
+
+                <label class="toggle-row">
+                  <span>Tampilkan Ucapan Terima Kasih Saat Ada Follower Baru</span>
+                  <input id="wFollowShowToast" type="checkbox" checked />
+                </label>
+              </div>
+
+              <!-- 3. OVERLAY STATS BAR GABUNGAN + CHAT URL -->
+              <div class="subcard widget-admin-card">
+                <div class="subcard-head">
+                  <strong>📊 Overlay Stats Bar Gabungan (Penonton + Like + Follower)</strong>
+                </div>
+
+                <div class="widget-preview-box widget-preview-short">
+                  <iframe src="/overlay/stats" title="Preview Stats Bar"></iframe>
+                </div>
+
+                <div class="widget-url-row">
+                  <input id="urlStatsInput" type="text" readonly />
+                  <button type="button" class="btn btn-mini btn-teal copy-widget-btn" data-copy="urlStatsInput">Salin URL OBS</button>
+                  <a href="/overlay/stats" target="_blank" class="btn btn-mini">Buka</a>
+                </div>
+
+                <div class="setting-grid-2">
+                  <div class="setting-group">
+                    <label for="wStatsTheme">Tema Stats Bar</label>
+                    <select id="wStatsTheme">
+                      <option value="neon-glass">Neon Glass</option>
+                      <option value="tiktok-pill">TikTok Pill</option>
+                      <option value="minimal">Minimal Transparan</option>
+                    </select>
+                  </div>
+                  <div class="setting-group">
+                    <div class="label-between">
+                      <label for="wStatsScale">Skala Stats Bar</label>
+                      <span id="wStatsScaleVal">100%</span>
+                    </div>
+                    <input id="wStatsScale" type="range" min="60" max="180" step="5" value="100" />
+                  </div>
+                </div>
+
+                <div class="widget-url-row" style="padding-top:6px;border-top:1px solid rgba(18,38,47,0.08)">
+                  <input id="urlChatOverlayInput" type="text" readonly />
+                  <button type="button" class="btn btn-mini btn-teal copy-widget-btn" data-copy="urlChatOverlayInput">Salin URL Chat</button>
+                  <a href="/overlay" target="_blank" class="btn btn-mini">Buka</a>
+                </div>
+              </div>
+            </section>
+
+            <!-- TAB 2: KONTROL HP (SCRCPY & ADB) -->
+            <section id="scrcpyTab" class="glass-card tab-pane">
+              <div class="subcard">
+                <div class="subcard-head">
+                  <strong>Perangkat Android Tersambung (ADB)</strong>
+                  <div class="btn-row">
+                    <button id="refreshAdbBtn" type="button" class="btn btn-mini">Refresh</button>
+                    <button id="restartAdbBtn" type="button" class="btn btn-mini">Restart ADB</button>
+                    <button id="stopScrcpyBtn" type="button" class="btn btn-mini btn-soft-danger hidden">Stop scrcpy</button>
+                  </div>
+                </div>
+                <div id="deviceList" class="device-list">
+                  <span class="muted-note">Mendeteksi perangkat...</span>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <div class="subcard-head">
+                  <strong>Mode Kabel USB (Gaming Anti-Lag + Audio Dup 30ms)</strong>
+                </div>
+                <div class="preset-grid">
+                  <button type="button" class="preset-btn" data-preset="usb_ultra_smooth">
+                    <span class="preset-title">Ultra Smooth / Anti-Lag</span>
+                    <span class="preset-sub">1280p • 60 FPS • 4M • Audio Dup</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="usb_gaming_hd">
+                    <span class="preset-title">Gaming HD Seimbang</span>
+                    <span class="preset-sub">1600p • 60 FPS • 6M • Audio Dup</span>
+                  </button>
+                  <button type="button" class="preset-btn preset-rec" data-preset="usb_obs_mirror">
+                    <span class="preset-title">Khusus OBS / Anti Klik</span>
+                    <span class="preset-sub">1600p • 60 FPS • No Control</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="usb_gaming_90">
+                    <span class="preset-title">Gaming High FPS</span>
+                    <span class="preset-sub">1280p • 90 FPS • 6M • Audio Dup</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="usb_fallback_audio">
+                    <span class="preset-title">Fallback Audio Laptop Saja</span>
+                    <span class="preset-sub">1600p • 60 FPS • Output Only</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <div class="subcard-head">
+                  <strong>Mode Wi-Fi LIVE TikTok (H.265 VBR + Audio Dup 60ms)</strong>
+                  <button id="adbDisconnectBtn" type="button" class="btn btn-mini">Putus Semua Wi-Fi</button>
+                </div>
+
+                <div class="wifi-ip-row">
+                  <input id="wifiIpInput" type="text" placeholder="IP:Port Wi-Fi (contoh: 192.168.1.7:5555)" />
+                  <button id="adbConnectBtn" type="button" class="btn btn-mini btn-teal">Connect IP</button>
+                  <button id="togglePairBtn" type="button" class="btn btn-mini">Pair Android 11+</button>
+                </div>
+
+                <div id="pairBox" class="pair-box hidden">
+                  <input id="pairAddrInput" type="text" placeholder="IP:Port Pairing (mis. 192.168.1.7:41234)" />
+                  <input id="pairCodeInput" type="text" placeholder="6 digit Pairing Code" />
+                  <button id="adbPairBtn" type="button" class="btn btn-mini btn-teal">Pair</button>
+                </div>
+
+                <div class="preset-grid">
+                  <button type="button" class="preset-btn preset-rec" data-preset="wifi_lancar">
+                    <span class="preset-title">Super Lancar NO KONTROL ★</span>
+                    <span class="preset-sub">1600p • 60 FPS • H.265 3.5M</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="wifi_lancar_ctrl">
+                    <span class="preset-title">Super Lancar + Kontrol</span>
+                    <span class="preset-sub">1600p • 60 FPS • H.265 3.5M</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="wifi_ultra_lite">
+                    <span class="preset-title">Ultra Ringan (Wi-Fi Ramai)</span>
+                    <span class="preset-sub">1280p • 45 FPS • H.265 2M</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="wifi_hd_tajam">
+                    <span class="preset-title">Live HD Tajam (PUBG)</span>
+                    <span class="preset-sub">1600p • 60 FPS • H.265 5M</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="wifi_auto_usb">
+                    <span class="preset-title">Auto Wi-Fi dari Kabel USB</span>
+                    <span class="preset-sub">--tcpip → cabut kabel setelah muncul</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="wifi_fallback_audio">
+                    <span class="preset-title">Wi-Fi Fallback Audio Laptop</span>
+                    <span class="preset-sub">1600p • 60 FPS • Output Only</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <div class="subcard-head">
+                  <strong>Log scrcpy / ADB</strong>
+                </div>
+                <pre id="scrcpyLogBox" class="log-box">Siap menjalankan scrcpy...</pre>
+              </div>
+            </section>
+
+            <!-- TAB 3: GO LIVE RTMP (TANPA OBS) -->
+            <section id="streamTab" class="glass-card tab-pane">
+              <div class="card-head-row">
+                <div>
+                  <h2 class="card-title">Go Live Langsung via Stream Key (Tanpa OBS)</h2>
+                  <p class="muted-note">Kirim langsung Canvas Preview (scrcpy + Chat + Link Overlay + Teks) ke TikTok / YouTube / Twitch</p>
+                </div>
+                <span id="rtmpStatusChip" class="ratio-badge">OFFLINE</span>
+              </div>
+
+              <div class="subcard">
+                <div class="setting-grid-2">
+                  <div class="setting-group">
+                    <label for="streamPlatformSelect">Platform Tujuan</label>
+                    <select id="streamPlatformSelect">
+                      <option value="tiktok">TikTok LIVE (Custom RTMP)</option>
+                      <option value="youtube">YouTube Live</option>
+                      <option value="twitch">Twitch</option>
+                      <option value="facebook">Facebook Live (RTMPS)</option>
+                      <option value="custom">Custom RTMP Lainnya</option>
+                    </select>
+                  </div>
+                  <div class="setting-group">
+                    <label for="streamResSelect">Resolusi Output (Ikut Rasio Canvas)</label>
+                    <select id="streamResSelect">
+                      <option value="720p">720p HD (Ringan &amp; Stabil)</option>
+                      <option value="1080p">1080p Full HD (Tajam)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <label for="rtmpUrlInput">RTMP Server URL</label>
+                  <input id="rtmpUrlInput" type="text" placeholder="rtmp://push-rtmp-... atau rtmp://a.rtmp.youtube.com/live2" autocomplete="off" />
+                </div>
+
+                <div class="setting-group">
+                  <label for="streamKeyInput">Stream Key</label>
+                  <div class="wifi-ip-row">
+                    <input id="streamKeyInput" type="password" placeholder="Tempel Stream Key rahasia di sini" autocomplete="off" />
+                    <button id="toggleKeyVisBtn" type="button" class="btn btn-mini">Lihat</button>
+                  </div>
+                </div>
+
+                <div class="setting-grid-2">
+                  <div class="setting-group">
+                    <label for="streamFpsSelect">Frame Rate (FPS)</label>
+                    <select id="streamFpsSelect">
+                      <option value="30">30 FPS (Hemat CPU)</option>
+                      <option value="60">60 FPS (Super Halus)</option>
+                    </select>
+                  </div>
+                  <div class="setting-group">
+                    <label for="streamBitrateSelect">Video Bitrate</label>
+                    <select id="streamBitrateSelect">
+                      <option value="2500">2500 Kbps (Wi-Fi Standar)</option>
+                      <option value="3500" selected>3500 Kbps (Rekomendasi 720p)</option>
+                      <option value="4500">4500 Kbps (1080p Lancar)</option>
+                      <option value="6000">6000 Kbps (1080p Tajam)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="toggle-list">
+                  <label class="toggle-row">
+                    <span>Rekam Suara Game / Desktop Linux (scrcpy via PipeWire)</span>
+                    <input id="streamDesktopAudioToggle" type="checkbox" checked />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Rekam Suara Mic Laptop</span>
+                    <input id="streamMicToggle" type="checkbox" checked />
+                  </label>
+                </div>
+
+                <div class="stream-cta-row">
+                  <button id="startLiveBtn" type="button" class="btn btn-live">Mulai Go Live (RTMP)</button>
+                  <button id="testLocalRecBtn" type="button" class="btn btn-mini">Tes Rekam Lokal (.flv)</button>
+                  <button id="stopLiveBtn" type="button" class="btn btn-soft-danger hidden">Stop Live</button>
+                </div>
+                <p id="rtmpStatusMsg" class="muted-note">
+                  Tips: Buka dashboard di <b>Google Chrome</b>, tampilkan <b>scrcpy</b> di Canvas Preview dulu, lalu klik <b>Mulai Go Live</b> → pilih tab ini (otomatis ter-crop pas di kotak Canvas!).
+                </p>
+              </div>
+
+              <div class="subcard">
+                <div class="subcard-head">
+                  <strong>Log FFmpeg / RTMP</strong>
+                  <span id="rtmpTelemetry" class="muted-note">FPS: -- • Bitrate: --</span>
+                </div>
+                <pre id="rtmpLogBox" class="log-box">Siap Go Live langsung dengan FFmpeg bawaan...</pre>
+              </div>
+            </section>
+
+            <!-- TAB 4: DAFTAR CHAT & PIN -->
+            <section id="feedTab" class="glass-card tab-pane">
+              <div class="card-head-row">
+                <h2 class="card-title">Moderasi &amp; Pin Komentar</h2>
+                <span class="card-link-hint">Klik Pin untuk sorot di OBS</span>
+              </div>
+              <div id="pinnedBar" class="pinned-bar hidden">
+                <div>
+                  <strong>Sedang di-Pin:</strong>
+                  <span id="pinnedBarText"></span>
+                </div>
+                <button type="button" id="unpinBtn" class="btn btn-mini btn-soft-danger">Lepas Pin</button>
+              </div>
+              <div id="moderationFeed" class="mod-feed">
+                <div class="empty-feed">Belum ada chat masuk. Klik <b>Simulasi Chat</b> di sidebar kiri atau hubungkan akun TikTok LIVE.</div>
+              </div>
+            </section>
+          </div>
+
+          <!-- RIGHT COLUMN: 2x2 Stat Tiles + Customizer Card + Teal OBS Banner -->
+          <div class="bento-right">
+            <!-- 2x2 CoachPro-style Metric Tiles -->
+            <div class="stats-grid">
+              <div class="stat-tile">
+                <div class="stat-icon icon-purple">👁</div>
+                <div>
+                  <div class="stat-label">PENONTON</div>
+                  <div id="statViewers" class="stat-value">0</div>
+                </div>
+              </div>
+              <div class="stat-tile">
+                <div class="stat-icon icon-pink">⚡</div>
+                <div>
+                  <div class="stat-label">FPS SCRCPY</div>
+                  <div id="statFps" class="stat-value">--</div>
+                </div>
+              </div>
+              <div class="stat-tile">
+                <div class="stat-icon icon-amber">📱</div>
+                <div>
+                  <div class="stat-label">PERANGKAT</div>
+                  <div id="statDevices" class="stat-value">0</div>
+                </div>
+              </div>
+              <div class="stat-tile">
+                <div class="stat-icon icon-teal">💬</div>
+                <div>
+                  <div class="stat-label">CHAT MASUK</div>
+                  <div id="statChatCount" class="stat-value">0</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sidebar Kanan: Inspector Tab (Sources / Layer & Tampilan Chat) -->
+            <section class="glass-card settings-card inspector-card">
+              <div class="inspector-head">
+                <div class="inspector-tabs" role="tablist">
+                  <button type="button" class="inspector-tab active" data-inspector="sources">Sources &amp; Layer</button>
+                  <button type="button" class="inspector-tab" data-inspector="style">Tampilan Chat</button>
+                </div>
+                <button id="resetChatPosBtn" type="button" class="link-btn">Reset</button>
+              </div>
+
+              <!-- INSPECTOR TAB 1: SOURCES / LAYER (SEJAJAR DI SAMPING CANVAS!) -->
+              <div id="inspectorSources" class="inspector-pane active">
+                <div class="btn-row inspector-add-row">
+                  <button type="button" id="addTextElBtn" class="btn btn-mini btn-teal">+ Teks</button>
+                  <button type="button" id="addOverlayElBtn" class="btn btn-mini">+ Link Overlay</button>
+                  <button type="button" id="addImageElBtn" class="btn btn-mini">+ Gambar</button>
+                  <input type="file" id="uploadImageInput" accept="image/*" class="hidden" />
+                </div>
+
+                <!-- Inline Form Tambah Link Overlay / Gambar -->
+                <div id="addUrlBox" class="inline-adder hidden">
+                  <input id="addUrlLabel" type="text" placeholder="Nama (mis. Saweria Alert / Logo)" />
+                  <input id="addUrlInput" type="text" placeholder="Tempel URL (https://saweria.co/overlays/...)" />
+                  <div class="btn-row" style="width:100%">
+                    <button type="button" id="pickLocalImgBtn" class="btn btn-mini hidden">Pilih File</button>
+                    <button type="button" id="confirmAddUrlBtn" class="btn btn-mini btn-teal">Tambah</button>
+                    <button type="button" id="cancelAddUrlBtn" class="btn btn-mini">Batal</button>
+                  </div>
+                </div>
+
+                <!-- Daftar Semua Layer (Top -> Bottom ala OBS) -->
+                <div id="elementList" class="element-list sidebar-element-list"></div>
+
+                <!-- Inline Editor Elemen Terpilih -->
+                <div id="elementEditor" class="element-editor hidden">
+                  <div class="editor-head">
+                    <strong id="editorTitle">Edit Elemen</strong>
+                    <button type="button" id="closeEditorBtn" class="link-btn">Tutup</button>
+                  </div>
+                  <div class="editor-grid">
+                    <div class="setting-group" id="edTextGroup">
+                      <label for="edContentInput">Isi Teks</label>
+                      <input id="edContentInput" type="text" placeholder="Tulis teks di sini..." />
+                    </div>
+                    <div class="setting-group hidden" id="edUrlGroup">
+                      <label for="edUrlInput">URL Overlay / Gambar</label>
+                      <input id="edUrlInput" type="text" placeholder="https://..." />
+                    </div>
+                    <div class="setting-grid-3" id="edStyleGroup">
+                      <div class="setting-group">
+                        <label for="edFontSize">Font</label>
+                        <input id="edFontSize" type="number" min="8" max="60" value="16" />
+                      </div>
+                      <div class="setting-group">
+                        <label for="edColor">Teks</label>
+                        <input id="edColor" type="color" value="#ffffff" />
+                      </div>
+                      <div class="setting-group">
+                        <label for="edBgColor">Kotak</label>
+                        <input id="edBgColor" type="color" value="#0f172a" />
+                      </div>
+                    </div>
+                    <div class="setting-group" id="edOpacityGroup">
+                      <div class="label-between">
+                        <label for="edBgOpacity">Opasitas Kotak</label>
+                        <span id="edBgOpacityVal">72%</span>
+                      </div>
+                      <input id="edBgOpacity" type="range" min="0" max="100" step="5" value="72" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- INSPECTOR TAB 2: KUSTOMISASI TAMPILAN CHAT -->
+              <div id="inspectorStyle" class="inspector-pane settings-body">
+                <div class="setting-grid-2">
+                  <div class="setting-group">
+                    <label for="stageAspectSelect">Rasio Canvas</label>
+                    <select id="stageAspectSelect">
+                      <option value="fill">Penuh</option>
+                      <option value="16:9">16:9 Landscape</option>
+                      <option value="9:16">9:16 Portrait</option>
+                    </select>
+                  </div>
+                  <div class="setting-group">
+                    <label for="videoFitSelect">Skala Video</label>
+                    <select id="videoFitSelect">
+                      <option value="contain">Utuh (Contain)</option>
+                      <option value="cover">Penuh (Cover)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <label for="themeSelect">Tema Chat</label>
+                  <select id="themeSelect">
+                    <option value="gaming-neon">Gaming Neon (Garis Aksen)</option>
+                    <option value="glass-clean">Glass Clean (Kapsul Kaca)</option>
+                    <option value="compact-box">Compact Box (Padat Esports)</option>
+                    <option value="transparent-text">Transparent Text (Outline)</option>
+                  </select>
+                </div>
+
+                <div class="setting-grid-2">
+                  <div class="setting-group">
+                    <label for="alignSelect">Posisi Chat</label>
+                    <select id="alignSelect">
+                      <option value="left">Rata Kiri</option>
+                      <option value="right">Rata Kanan</option>
+                    </select>
+                  </div>
+                  <div class="setting-group">
+                    <label for="directionSelect">Arah Chat</label>
+                    <select id="directionSelect">
+                      <option value="bottom">Baru di Bawah</option>
+                      <option value="top">Baru di Atas</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <div class="label-between">
+                    <label for="fontSizeRange">Ukuran Font</label>
+                    <span id="fontSizeVal">16px</span>
+                  </div>
+                  <input id="fontSizeRange" type="range" min="7" max="36" step="1" value="16" />
+                </div>
+
+                <div class="setting-group">
+                  <div class="label-between">
+                    <label for="bgOpacityRange">Opasitas Kotak</label>
+                    <span id="bgOpacityVal">74%</span>
+                  </div>
+                  <input id="bgOpacityRange" type="range" min="0" max="100" step="2" value="74" />
+                </div>
+
+                <div class="setting-grid-2">
+                  <div class="setting-group">
+                    <div class="label-between">
+                      <label for="maxMessagesRange">Maks Chat</label>
+                      <span id="maxMessagesVal">12</span>
+                    </div>
+                    <input id="maxMessagesRange" type="range" min="3" max="30" step="1" value="12" />
+                  </div>
+                  <div class="setting-group">
+                    <div class="label-between">
+                      <label for="autoHideRange">Auto-Hilang</label>
+                      <span id="autoHideVal">Tetap</span>
+                    </div>
+                    <input id="autoHideRange" type="range" min="0" max="120" step="5" value="0" />
+                  </div>
+                </div>
+
+                <div class="setting-group">
+                  <label>Warna Aksen</label>
+                  <div class="color-row">
+                    <button type="button" class="swatch" data-color="#00f2ea" style="background:#00f2ea" title="Cyan"></button>
+                    <button type="button" class="swatch" data-color="#ff0050" style="background:#ff0050" title="Pink"></button>
+                    <button type="button" class="swatch" data-color="#22c55e" style="background:#22c55e" title="Green"></button>
+                    <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="Gold"></button>
+                    <button type="button" class="swatch" data-color="#a855f7" style="background:#a855f7" title="Purple"></button>
+                    <input id="accentColorPicker" type="color" value="#00f2ea" title="Pilih warna bebas" />
+                  </div>
+                </div>
+
+                <div class="toggle-list">
+                  <label class="toggle-row">
+                    <span>Foto Profil (Avatar)</span>
+                    <input id="showAvatarToggle" type="checkbox" checked />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Nama Pengirim Chat</span>
+                    <input id="showUsernameToggle" type="checkbox" checked />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Badge (MOD / SUB / LV)</span>
+                    <input id="showBadgesToggle" type="checkbox" checked />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Warna Nama Acak</span>
+                    <input id="randomNameColorToggle" type="checkbox" checked />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Notif Gift</span>
+                    <input id="showGiftToggle" type="checkbox" checked />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Notif Follow Baru</span>
+                    <input id="showFollowToggle" type="checkbox" checked />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Penonton Masuk (Join)</span>
+                    <input id="showJoinToggle" type="checkbox" />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Tap Layar (Like)</span>
+                    <input id="showLikeToggle" type="checkbox" />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Badge Jumlah Penonton</span>
+                    <input id="showViewerBadgeToggle" type="checkbox" checked />
+                  </label>
+                </div>
+              </div>
+            </section>
+
+            <!-- CoachPro-style Teal CTA Banner -->
+            <section class="obs-banner">
+              <div class="banner-orb orb-1"></div>
+              <div class="banner-orb orb-2"></div>
+              <div class="banner-content">
+                <div class="banner-kicker">GO LIVE LANGSUNG ATAU OBS</div>
+                <h3>Streaming Tanpa OBS<br />atau Pakai Stage OBS</h3>
+                <div class="banner-actions">
+                  <button id="bannerGoLiveBtn" type="button" class="btn-banner-white">Go Live (RTMP)</button>
+                  <button id="openStageAppBtn" type="button" class="btn-banner-outline">Stage OBS</button>
+                  <button id="copyOverlayBtn" type="button" class="btn-banner-outline">/overlay</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/dashboard.js"></script>
+</body>
+</html>

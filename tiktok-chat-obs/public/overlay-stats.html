@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OBS Overlay — Live Stats Bar</title>
+  <link rel="stylesheet" href="/widgets.css" />
+</head>
+<body class="theme-neon-glass">
+  <div class="widget-stage">
+    <div class="widget-card stats-bar">
+      <div class="stats-item">
+        <span class="live-pulse"></span>
+        <span id="stViewers">0</span>
+      </div>
+      <div class="stats-sep"></div>
+      <div class="stats-item">
+        <span>❤️</span>
+        <span id="stLikes">0</span>
+      </div>
+      <div class="stats-sep"></div>
+      <div class="stats-item">
+        <span>⭐</span>
+        <span id="stFollowers">0 / 50</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const stViewers = document.getElementById("stViewers");
+      const stLikes = document.getElementById("stLikes");
+      const stFollowers = document.getElementById("stFollowers");
+
+      let state = { viewers: 0, likes: 0, followers: 0, followGoal: 50, theme: "neon-glass", scale: 100 };
+
+      function fmtCompact(n) {
+        const num = Number(n || 0);
+        if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
+        if (num >= 10000) return `${(num / 1000).toFixed(1)}K`;
+        return num.toLocaleString("id-ID");
+      }
+
+      function render() {
+        document.body.className = `theme-${state.theme || "neon-glass"}`;
+        document.documentElement.style.setProperty("--accent", "#00f2ea");
+        document.documentElement.style.setProperty("--scale", String((state.scale || 100) / 100));
+
+        stViewers.textContent = fmtCompact(state.viewers);
+        stLikes.textContent = fmtCompact(state.likes);
+        stFollowers.textContent = `${state.followers.toLocaleString("id-ID")} / ${state.followGoal.toLocaleString("id-ID")}`;
+      }
+
+      function connectWS() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}`);
+        ws.onmessage = (e) => {
+          try {
+            const msg = JSON.parse(e.data);
+            if (msg.event === "init") {
+              const w = msg.data?.config?.widgets || {};
+              state.viewers = msg.data?.status?.viewerCount || 0;
+              state.likes = w.likeCurrent || 0;
+              state.followers = w.followCurrent || 0;
+              state.followGoal = w.followGoal || 50;
+              state.theme = w.statsTheme || "neon-glass";
+              state.scale = w.statsScale || 100;
+              render();
+            } else if (msg.event === "config" && msg.data?.widgets) {
+              const w = msg.data.widgets;
+              state.likes = w.likeCurrent ?? state.likes;
+              state.followers = w.followCurrent ?? state.followers;
+              state.followGoal = w.followGoal ?? state.followGoal;
+              state.theme = w.statsTheme || state.theme;
+              state.scale = w.statsScale || state.scale;
+              render();
+            } else if (msg.event === "status" && msg.data) {
+              state.viewers = msg.data.viewerCount ?? state.viewers;
+              render();
+            } else if (msg.event === "viewers" && msg.data) {
+              state.viewers = msg.data.viewerCount ?? state.viewers;
+              render();
+            } else if (msg.event === "widget_stats" && msg.data) {
+              if (msg.data.likeCurrent !== undefined) state.likes = msg.data.likeCurrent;
+              if (msg.data.followCurrent !== undefined) state.followers = msg.data.followCurrent;
+              if (msg.data.viewerCount !== undefined) state.viewers = msg.data.viewerCount;
+              render();
+            }
+          } catch (_e) {}
+        };
+        ws.onclose = () => setTimeout(connectWS, 2000);
+      }
+
+      render();
+      connectWS();
+    })();
+  </script>
+</body>
+</html>

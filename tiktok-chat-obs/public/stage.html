@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Gaming Stage — OBS</title>
+  <link rel="stylesheet" href="/stage.css" />
+</head>
+<body class="aspect-fill layout-locked">
+  <!-- Area Hover Atas untuk Memunculkan Toolbar -->
+  <div id="toolbarZone" class="toolbar-zone always-visible">
+    <div class="stage-toolbar">
+      <button id="pickScreenBtn" type="button" class="tb-btn tb-primary">Pilih Jendela scrcpy</button>
+      <div class="tb-segment" role="group" aria-label="Orientasi Stage">
+        <button type="button" class="tb-seg-btn" data-aspect="16:9">16:9 Landscape</button>
+        <button type="button" class="tb-seg-btn" data-aspect="9:16">9:16 Portrait</button>
+        <button type="button" class="tb-seg-btn active" data-aspect="fill">Penuh</button>
+      </div>
+      <button id="toggleEditBtn" type="button" class="tb-btn">Atur Posisi Chat</button>
+      <button id="toggleCamBtn" type="button" class="tb-btn">Kamera: OFF</button>
+      <button id="fullscreenBtn" type="button" class="tb-btn">Fullscreen</button>
+      <span id="stageHint" class="tb-hint">OBS → Window Capture → "Live Gaming Stage — OBS"</span>
+    </div>
+  </div>
+
+  <!-- Stage Canvas (16:9 / 9:16 / Fill) -->
+  <div id="stageWrapper" class="stage-wrapper">
+    <div id="stageCanvas" class="stage-canvas">
+      <!-- Layer 1: Video Gameplay scrcpy -->
+      <video id="scrcpyVideo" class="scrcpy-video fit-contain" autoplay playsinline muted></video>
+
+      <!-- Placeholder sebelum layar scrcpy dipilih -->
+      <div id="emptyPrompt" class="empty-prompt">
+        <div class="empty-card">
+          <div class="empty-badge">LIVE GAMING STAGE</div>
+          <h2>Gabungkan Layar HP (scrcpy) + Chat TikTok</h2>
+          <p>
+            1. Jalankan <b>scrcpy</b> dari Dashboard (<code>localhost:3131</code>).<br />
+            2. Klik tombol di bawah lalu pilih jendela <b>scrcpy Gaming USB / scrcpy TikTok Live</b>.<br />
+            3. Di OBS Studio, cukup ambil <b>Window Capture</b> jendela ini saja!
+          </p>
+          <button id="heroPickBtn" type="button" class="hero-btn">Pilih Jendela scrcpy Sekarang</button>
+          <div id="captureError" class="capture-error hidden"></div>
+        </div>
+      </div>
+
+      <!-- Layer 2: Webcam PiP Opsional -->
+      <div id="camLayer" class="cam-layer hidden">
+        <video id="camVideo" autoplay playsinline muted></video>
+      </div>
+
+      <!-- Layer 3: Elemen Custom (Teks, Link Overlay URL, Gambar) -->
+      <div id="stageElementsLayer" class="stage-elements-layer"></div>
+
+      <!-- Layer 4: TikTok Live Chat Overlay (Draggable & Resizable) -->
+      <div id="chatLayer" class="chat-layer">
+        <div id="chatDragHandle" class="chat-drag-handle">
+          <span>Geser Posisi Chat</span>
+          <span class="drag-tip">Tarik sudut kanan-bawah untuk ubah ukuran</span>
+        </div>
+        <iframe id="chatOverlayFrame" src="/overlay" title="TikTok Chat Overlay"></iframe>
+        <div id="chatResizeHandle" class="chat-resize-handle" title="Ubah ukuran kotak chat"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/stage.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Live Chat Overlay - OBS</title>
+  <link rel="stylesheet" href="/overlay.css" />
+</head>
+<body class="theme-gaming-neon align-left dir-bottom">
+  <div id="overlayRoot" class="overlay-root">
+    <div id="viewerPill" class="viewer-pill hidden">
+      <span class="live-dot"></span>
+      <span>LIVE</span>
+      <span class="viewer-sep">•</span>
+      <span id="viewerCount">0</span>
+    </div>
+
+    <div id="pinnedSlot" class="pinned-slot hidden"></div>
+
+    <div id="chatStream" class="chat-stream" aria-live="polite"></div>
+  </div>
+
+  <script src="/overlay.js"></script>
+</body>
+</html>

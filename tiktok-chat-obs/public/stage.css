@@ -1,0 +1,399 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #05070d;
+  color: #f8fafc;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Auto-hiding top toolbar */
+.toolbar-zone {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 22px;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8px;
+  overflow: visible;
+  pointer-events: auto;
+}
+
+body.layout-editing .toolbar-zone {
+  pointer-events: none;
+}
+
+.stage-toolbar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(11, 15, 25, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transform: translateY(-10px);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.toolbar-zone:hover .stage-toolbar,
+.toolbar-zone.always-visible .stage-toolbar,
+body.layout-editing .stage-toolbar {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+body.is-dragging .toolbar-zone,
+body.is-dragging .stage-toolbar {
+  opacity: 0.12 !important;
+  pointer-events: none !important;
+}
+
+.tb-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(30, 41, 59, 0.9);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tb-btn:hover {
+  border-color: #00f2ea;
+}
+
+.tb-primary {
+  background: linear-gradient(135deg, #00f2ea, #0ea5e9);
+  color: #041016;
+  border-color: transparent;
+}
+
+.tb-btn.active {
+  background: #ff0050;
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.tb-segment {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.tb-seg-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tb-seg-btn:hover {
+  color: #ffffff;
+}
+
+.tb-seg-btn.active {
+  background: #00f2ea;
+  color: #041016;
+}
+
+.tb-hint {
+  font-size: 11px;
+  color: #94a3b8;
+  padding: 0 6px;
+}
+
+/* Stage Wrapper & Aspect Ratios */
+.stage-wrapper {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #05070d;
+}
+
+.stage-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #070a12;
+}
+
+body.aspect-16-9 .stage-canvas {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+body.aspect-9-16 .stage-canvas {
+  width: min(100vw, calc(100vh * 9 / 16));
+  height: min(100vh, calc(100vw * 16 / 9));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* Layer 1: scrcpy Video */
+.scrcpy-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  z-index: 1;
+}
+
+.scrcpy-video.fit-contain {
+  object-fit: contain;
+}
+
+.scrcpy-video.fit-cover {
+  object-fit: cover;
+}
+
+/* Empty Prompt */
+.empty-prompt {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at center, rgba(16, 24, 42, 0.92), rgba(5, 7, 13, 0.98));
+}
+
+.empty-card {
+  max-width: 500px;
+  text-align: center;
+  padding: 28px 26px;
+  border-radius: 18px;
+  background: rgba(19, 24, 38, 0.92);
+  border: 1px solid rgba(0, 242, 234, 0.28);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+}
+
+.empty-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #00f2ea;
+  background: rgba(0, 242, 234, 0.14);
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+
+.empty-card h2 {
+  font-size: 20px;
+  font-weight: 800;
+  margin-bottom: 12px;
+}
+
+.empty-card p {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #cbd5e1;
+  margin-bottom: 20px;
+}
+
+.empty-card code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: #fff;
+}
+
+.hero-btn {
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #00f2ea, #0ea5e9);
+  color: #041016;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 242, 234, 0.35);
+}
+
+.hero-btn:hover {
+  filter: brightness(1.06);
+}
+
+.capture-error {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: #fda4af;
+}
+
+/* Layer 2: Webcam PiP */
+.cam-layer {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 220px;
+  aspect-ratio: 16 / 9;
+  z-index: 15;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid #00f2ea;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+  cursor: move;
+}
+
+.cam-layer video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+/* Layer 3: Custom Elements (Teks, Link Overlay, Gambar) */
+.stage-elements-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+}
+
+.stage-el {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+
+.stage-el-text {
+  width: 100%;
+  height: 100%;
+  padding: 4px 12px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+  word-break: break-word;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.stage-el-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+}
+
+.stage-el-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Layer 3: Chat Overlay Box */
+.chat-layer {
+  position: absolute;
+  left: 2%;
+  top: 35%;
+  width: 34%;
+  height: 62%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+
+#chatOverlayFrame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+.chat-drag-handle,
+.chat-resize-handle {
+  display: none;
+}
+
+/* Edit Mode visual handles */
+body.layout-editing .chat-layer {
+  border: 2px dashed #00f2ea;
+  background: rgba(0, 242, 234, 0.08);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
+  cursor: move;
+}
+
+body.layout-editing .chat-drag-handle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: absolute;
+  left: 8px;
+  right: 26px;
+  bottom: 8px;
+  padding: 5px 10px;
+  background: rgba(0, 242, 234, 0.92);
+  color: #051218;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: move;
+  border-radius: 8px;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.drag-tip {
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+body.layout-editing .chat-resize-handle {
+  display: block;
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ff0050;
+  border: 2px solid #ffffff;
+  cursor: nwse-resize;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+  z-index: 30;
+}
